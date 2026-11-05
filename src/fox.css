@@ -1,0 +1,315 @@
+html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: transparent; overflow: hidden; user-select: none; -webkit-user-select: none; font-family: "Nunito", "Segoe UI", system-ui, sans-serif; }
+
+#stage { position: absolute; bottom: 0; left: 50%; width: 170px; height: 170px; transform: translateX(-50%); cursor: grab; }
+body.drag #stage, body.fall #stage { cursor: grabbing; }
+#fox { width: 100%; height: 100%; overflow: visible; }
+
+/* transformaciones SVG */
+#flip, #whole, #tail, #head, .ear, .leg, #eyesOpen, #eyeL, #eyeR, #mouthTalk, #shadow { transform-box: fill-box; }
+#flip { transform-origin: center; transition: transform .25s ease; }
+body.left #flip { transform: scaleX(-1); }
+#whole { transform-origin: 50% 100%; }
+#tail { transform-origin: 85% 85%; animation: wag 1.6s ease-in-out infinite; }
+#head { transform-origin: 50% 90%; }
+#earL { transform-origin: 80% 100%; } #earR { transform-origin: 20% 100%; }
+.leg { transform-origin: 50% 0%; }
+#eyesOpen { transform-origin: center; animation: blink 4.2s infinite; }
+#mouthTalk, #eyesHappy, #eyesSleep, #eyesSquish { display: none; }
+#mouthTalk { transform-origin: center; }
+
+@keyframes wag { 0%,100% { transform: rotate(-6deg); } 50% { transform: rotate(9deg); } }
+@keyframes wagFast { 0%,100% { transform: rotate(-12deg); } 50% { transform: rotate(14deg); } }
+@keyframes blink { 0%, 93%, 100% { transform: scaleY(1); } 96% { transform: scaleY(.08); } }
+@keyframes breathe { 0%,100% { transform: scale(1,1); } 50% { transform: scale(1.015,.985); } }
+@keyframes hop { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
+@keyframes stepA { 0%,100% { transform: rotate(18deg); } 50% { transform: rotate(-18deg); } }
+@keyframes stepB { 0%,100% { transform: rotate(-18deg); } 50% { transform: rotate(18deg); } }
+@keyframes dangle { 0%,100% { transform: rotate(-10deg); } 50% { transform: rotate(10deg); } }
+@keyframes sway { 0%,100% { transform: rotate(-4deg); } 50% { transform: rotate(4deg); } }
+@keyframes talk { 0%,100% { transform: scaleY(.35); } 50% { transform: scaleY(1.1); } }
+@keyframes tilt { 0%,100% { transform: rotate(-6deg); } 50% { transform: rotate(-9deg); } }
+@keyframes earTwitch { 0%, 88%, 100% { transform: rotate(0); } 92% { transform: rotate(-12deg); } 96% { transform: rotate(4deg); } }
+@keyframes squash { 0% { transform: scale(1.18,.78); } 45% { transform: scale(.92,1.1) translateY(-6px); } 100% { transform: scale(1,1); } }
+
+/* idle / sentado */
+body.idle #whole, body.sit #whole { animation: breathe 2.6s ease-in-out infinite; }
+body.idle #earL { animation: earTwitch 5s infinite; }
+body.sit #whole { transform: translateY(2px); }
+
+/* caminar */
+body.walk #whole { animation: hop .36s ease-in-out infinite; }
+body.walk #legA, body.walk #legD { animation: stepA .36s ease-in-out infinite; }
+body.walk #legB, body.walk #legC { animation: stepB .36s ease-in-out infinite; }
+body.walk #tail { animation: wagFast .5s ease-in-out infinite; }
+
+/* arrastrar / caer */
+body.drag #whole, body.fall #whole { animation: sway .5s ease-in-out infinite; transform-origin: 50% 20%; }
+body.drag .leg, body.fall .leg { animation: dangle .4s ease-in-out infinite; }
+body.drag #eyesOpen, body.fall #eyesOpen { display: none; }
+body.drag #eyesSquish, body.fall #eyesSquish { display: inline; }
+body.drag #shadow, body.fall #shadow { opacity: 0; }
+
+/* dormir */
+body.sleep #eyesOpen { display: none; }
+body.sleep #eyesSleep { display: inline; }
+body.sleep #whole { animation: breathe 4s ease-in-out infinite; }
+body.sleep #tail { animation: none; transform: rotate(-4deg); }
+body.sleep #zzz { display: block; }
+
+/* estados de ánimo */
+body.think #head { animation: tilt 1.6s ease-in-out infinite; }
+body.think #eyeL, body.think #eyeR { transform: translate(2px, -3px); }
+body.talk #mouthClosed { display: none; }
+body.talk #mouthTalk { display: inline; animation: talk .22s ease-in-out infinite; }
+body.happy #eyesOpen, body.happy.sleep #eyesSleep { display: none; }
+body.happy #eyesHappy { display: inline; }
+body.happy #tail { animation: wagFast .4s ease-in-out infinite; }
+
+body.bounce #whole { animation: squash .5s ease-out 1; }
+
+/* burbuja de diálogo */
+/* Burbuja tipo cómic: SIEMPRE encima del zorro, crece hacia ARRIBA (nunca lo tapa) */
+#bubble {
+  position: absolute; bottom: 172px; top: auto; left: 50%;
+  transform: translateX(-50%) scale(.6); transform-origin: center bottom;
+  max-width: 200px; max-height: 128px; overflow-y: auto; padding: 9px 13px; border-radius: 16px;
+  background: #FFFDF8; color: #5A2F1C; border: 2.5px solid #E8C45C;
+  font-size: 13px; font-weight: 700; line-height: 1.32; text-align: center;
+  box-shadow: 0 6px 16px rgba(120,60,20,.28), inset 0 0 0 1px rgba(255,255,255,.6);
+  opacity: 0; pointer-events: none; transition: opacity .2s, transform .25s cubic-bezier(.3,1.6,.5,1);
+  word-wrap: break-word; scrollbar-width: thin;
+}
+#bubble::after {
+  content: ""; position: absolute; bottom: -9px; left: 50%; margin-left: -8px;
+  border-width: 9px 8px 0; border-style: solid; border-color: #FFB27A transparent transparent;
+}
+#bubble.show { opacity: 1; transform: translateX(-50%) scale(1); pointer-events: auto; cursor: pointer; }
+#bubble .dots span { display: inline-block; animation: hop .9s infinite; }
+#bubble .dots span:nth-child(2) { animation-delay: .15s; }
+#bubble .dots span:nth-child(3) { animation-delay: .3s; }
+
+/* barra de contraseña para comprimidos protegidos */
+#bubble.asking { max-width: 230px; max-height: 150px; cursor: default; }
+#bubble .pwd { display: flex; flex-direction: column; gap: 7px; }
+#bubble .pwd-label { font-size: 12px; font-weight: 800; line-height: 1.25; }
+#bubble .pwd-row { display: flex; gap: 6px; }
+#bubble .pwd-input {
+  flex: 1; min-width: 0; padding: 6px 8px; border-radius: 9px;
+  border: 2px solid #E8C45C; background: #fff; color: #5A2F1C;
+  font-size: 12px; font-weight: 700; outline: none;
+}
+#bubble .pwd-input:focus { border-color: #F57F2A; box-shadow: 0 0 0 2px rgba(245,127,42,.25); }
+#bubble .pwd-ok {
+  flex: 0 0 auto; padding: 6px 12px; border-radius: 9px; border: none; cursor: pointer;
+  background: linear-gradient(#FFA552,#F57F2A); color: #fff; font-size: 12px; font-weight: 800;
+}
+#bubble .pwd-ok:hover { filter: brightness(1.05); }
+
+/* Zzz */
+#zzz { display: none; position: absolute; top: 18px; right: 18px; color: #8A6BD1; font-weight: 800; pointer-events: none; }
+#zzz span { position: absolute; opacity: 0; animation: floatZ 3s infinite; font-size: 14px; }
+#zzz span:nth-child(2) { animation-delay: 1s; font-size: 17px; }
+#zzz span:nth-child(3) { animation-delay: 2s; font-size: 21px; }
+@keyframes floatZ { 0% { opacity: 0; transform: translate(0,10px); } 30% { opacity: 1; } 100% { opacity: 0; transform: translate(16px,-30px); } }
+
+/* ---- trucos ---- */
+body.trick #whole { animation: none; }
+@keyframes trSpin { 0% { transform: rotate(0) scale(1); } 50% { transform: rotate(360deg) scale(.85); } 100% { transform: rotate(720deg) scale(1); } }
+@keyframes trBackflip { 0% { transform: translateY(0) rotate(0); } 35% { transform: translateY(-46px) rotate(-180deg); } 70% { transform: translateY(-20px) rotate(-360deg); } 100% { transform: translateY(0) rotate(-360deg); } }
+@keyframes trRoll { 0% { transform: translateX(0) rotate(0); } 50% { transform: translateX(-22px) rotate(-360deg); } 100% { transform: translateX(0) rotate(-720deg); } }
+@keyframes trJump { 0%,100% { transform: translateY(0) scaleY(1); } 20% { transform: translateY(2px) scaleY(.85); } 55% { transform: translateY(-40px) scaleY(1.1); } 80% { transform: translateY(0) scaleY(.92); } }
+@keyframes trDance { 0%,100% { transform: rotate(-12deg) translateX(-6px); } 25% { transform: rotate(10deg) translateX(6px); } 50% { transform: rotate(-10deg) translateX(-6px); } 75% { transform: rotate(12deg) translateX(6px); } }
+body.tr-spin #whole { animation: trSpin .7s ease-in-out 1; }
+body.tr-backflip #whole { animation: trBackflip .8s ease-in-out 1; transform-origin: 50% 70%; }
+body.tr-roll #whole { animation: trRoll .9s ease-in-out 1; }
+body.tr-jump #whole { animation: trJump .6s ease-out 1; }
+body.tr-dance #whole { animation: trDance 1.6s ease-in-out 1; }
+body.trick #tail { animation: wagFast .3s ease-in-out infinite !important; }
+body.trick #eyesOpen { display: none; } body.trick #eyesHappy { display: inline; }
+
+/* ---- modo trabajo: gafas, concentración, teclear ---- */
+#glasses, #effort { display: none; }
+#glasses, #glint, #effort { transform-box: fill-box; }
+body.focus #glasses { display: inline; }
+body.focus #glint { transform-origin: center; animation: glint 3s ease-in-out infinite; }
+@keyframes glint { 0%, 100% { opacity: .2; } 45% { opacity: .85; } }
+body.focus #eyeL, body.focus #eyeR { transform: translateY(1.5px) scaleY(.9); }
+body.focus #earL { transform: rotate(-4deg); } body.focus #earR { transform: rotate(4deg); }
+
+/* tecladito que aparece al escribir */
+#keyboard { display: none; }
+body.typing #keyboard, body.focus.typing #keyboard { display: inline; }
+body.typing #effort { display: inline; animation: effortDrop .7s ease-in-out infinite; }
+@keyframes effortDrop { 0%, 100% { transform: translateY(0); opacity: .35; } 50% { transform: translateY(4px); opacity: .95; } }
+/* concentrado, firme (nada de temblar): una ligera inclinación fija hacia el teclado */
+body.typing #head { transform: translateY(1.5px); }
+body.typing #whole { animation: breathe 2.4s ease-in-out infinite; }
+body.typing #tail { animation: wag 1.1s ease-in-out infinite; }
+/* las patitas teclean, alternando, suave */
+body.typing #legA { animation: tapL .2s ease-in-out infinite; }
+body.typing #legB { animation: tapR .2s ease-in-out infinite; }
+@keyframes tapL { 0%, 100% { transform: translateY(-3px); } 50% { transform: translateY(0); } }
+@keyframes tapR { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
+
+/* ratón: aparece al usar el mouse; la patita derecha se apoya y hace clic */
+#mouse { display: none; }
+body.mousing #mouse { display: inline; }
+body.mousing #legB { transform: translate(2px, -1px); }
+body.mclickL #mbtnL { fill-opacity: .55; }
+body.mclickR #mbtnR { fill-opacity: .55; }
+body.mpress #legB { animation: mPress .22s ease-out 1; }
+@keyframes mPress { 0%, 100% { transform: translate(2px, -1px); } 45% { transform: translate(2px, 2px); } }
+
+body.clickpop #earL, body.clickpop #earR { animation: perk .3s ease-out 1; }
+@keyframes perk { 0% { transform: translateY(0); } 40% { transform: translateY(-5px) scale(1.08); } 100% { transform: translateY(0); } }
+body.rclick #head { animation: peek .34s ease-in-out 1; }
+@keyframes peek { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(7deg) translateX(2px); } }
+
+@keyframes stretchA { 0%, 100% { transform: scale(1, 1); } 35% { transform: scale(1.12, .88) translateY(5px); } 70% { transform: scale(.93, 1.1) translateY(-6px); } }
+body.tr-stretch #whole { animation: stretchA 1.4s ease-in-out 1; }
+body.tr-yawn #mouthClosed { display: none; }
+body.tr-yawn #mouthTalk { display: inline; animation: yawnM 1.4s ease-in-out 1; transform-origin: center; }
+@keyframes yawnM { 0%, 100% { transform: scaleY(.3); } 40%, 60% { transform: scaleY(1.7) scaleX(1.1); } }
+body.tr-yawn #zzz { display: block; }
+@keyframes lookA { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-9deg); } 75% { transform: rotate(9deg); } }
+body.tr-lookaround #head { animation: lookA 1.6s ease-in-out 1; }
+body.tr-celebrate #whole { animation: trJump .6s ease-out 2; }
+body.tr-celebrate #eyesOpen { display: none; } body.tr-celebrate #eyesHappy { display: inline; }
+
+/* corazones */
+#hearts { position: absolute; inset: 0; pointer-events: none; }
+.heart { position: absolute; font-size: 18px; animation: floatHeart 1.4s ease-out forwards; }
+@keyframes floatHeart { 0% { opacity: 0; transform: translateY(0) scale(.5); } 20% { opacity: 1; transform: translateY(-8px) scale(1.1); } 100% { opacity: 0; transform: translateY(-60px) scale(.9); } }
+
+/* arrastrar archivo sobre el zorro */
+body.dropready #stage { filter: drop-shadow(0 0 10px #FFB27A); animation: dropPulse .8s ease-in-out infinite; }
+@keyframes dropPulse { 0%,100% { transform: translateX(-50%) scale(1); } 50% { transform: translateX(-50%) scale(1.06); } }
+body.dropready #mouthClosed { display: none; }
+body.dropready #mouthTalk { display: inline; }
+
+/* ---- armario: accesorios ---- */
+#acc-bufanda, #acc-mono, #acc-gorro, #acc-corona, #acc-diadema, #acc-gafasol { display: none; }
+body.on-bufanda #acc-bufanda { display: inline; }
+body.on-mono #acc-mono { display: inline; }
+body.on-gorro #acc-gorro { display: inline; }
+body.on-corona #acc-corona { display: inline; }
+body.on-diadema #acc-diadema { display: inline; }
+body.on-gafasol #acc-gafasol { display: inline; }
+
+/* ---- baile con la música ---- */
+@keyframes danceBop { 0%,100% { transform: translateY(0) rotate(-5deg); } 50% { transform: translateY(-7px) rotate(5deg); } }
+@keyframes danceSway { 0%,100% { transform: rotate(-7deg); } 50% { transform: rotate(7deg); } }
+body.dance #whole { animation: danceBop .46s ease-in-out infinite; }
+body.dance #head { animation: danceSway .46s ease-in-out infinite; }
+body.dance #tail { animation: wagFast .3s ease-in-out infinite !important; }
+body.dance #eyesOpen { display: none; }
+body.dance #eyesHappy { display: inline; }
+body.dance #earL { transform-origin: 80% 100%; animation: danceSway .46s ease-in-out infinite; }
+body.dance #earR { transform-origin: 20% 100%; animation: danceSway .46s ease-in-out infinite; }
+
+/* ---- efectos de teclado/ratón y baile con intensidad ---- */
+.spark { position: absolute; font-size: 13px; pointer-events: none; color: #FFC94D; animation: sparkUp .7s ease-out forwards; }
+@keyframes sparkUp { 0% { opacity: 0; transform: translateY(5px) scale(.6); } 30% { opacity: 1; } 100% { opacity: 0; transform: translateY(-18px) scale(1); } }
+.click-ring { position: absolute; width: 10px; height: 10px; margin: -5px; border: 2px solid #FFB27A; border-radius: 50%; pointer-events: none; animation: ringPop .5s ease-out forwards; }
+@keyframes ringPop { 0% { opacity: .9; transform: scale(.4); } 100% { opacity: 0; transform: scale(2.6); } }
+
+/* intensidad del baile según el volumen (variable --spd) */
+body.dance #whole { animation: danceBop var(--spd, .46s) ease-in-out infinite; }
+body.dance #head { animation: danceSway var(--spd, .46s) ease-in-out infinite; }
+body.dance #tail { animation: wagFast calc(var(--spd, .46s) * .7) ease-in-out infinite !important; }
+
+/* meneo suave de cabeza mientras teclea/trabaja con música */
+body.music-lite #head { animation: danceSway var(--spd, .5s) ease-in-out infinite; }
+body.music-lite #earL { transform-origin: 80% 100%; animation: danceSway var(--spd, .5s) ease-in-out infinite; }
+body.music-lite #earR { transform-origin: 20% 100%; animation: danceSway var(--spd, .5s) ease-in-out infinite; }
+
+/* guiño */
+body.tr-wink #eyeR { transform: scaleY(.12); transform-origin: center; }
+
+/* caminar más fluido y con trotecito */
+body.walk.fast #whole { animation: hop .26s ease-in-out infinite; }
+body.walk.fast #legA, body.walk.fast #legD { animation: stepA .26s ease-in-out infinite; }
+body.walk.fast #legB, body.walk.fast #legC { animation: stepB .26s ease-in-out infinite; }
+body.walk.fast #tail { animation: wagFast .34s ease-in-out infinite; }
+#whole, #legA, #legB, #legC, #legD { will-change: transform; }
+
+/* ===== baile v2: tempo FIJO + amplitud suave por --amp (sin reinicios, natural) ===== */
+body { --amp: .7; }
+@keyframes danceBop {
+  0%, 100% { transform: translateY(0) rotate(calc(-5deg * var(--amp, .7))); }
+  50%      { transform: translateY(calc(-7px * var(--amp, .7))) rotate(calc(5deg * var(--amp, .7))); }
+}
+@keyframes danceSway {
+  0%, 100% { transform: rotate(calc(-7deg * var(--amp, .7))); }
+  50%      { transform: rotate(calc(7deg * var(--amp, .7))); }
+}
+body.dance #whole { animation: danceBop .5s ease-in-out infinite !important; }
+body.dance #head  { animation: danceSway .5s ease-in-out infinite !important; }
+body.dance #tail  { animation: wagFast .4s ease-in-out infinite !important; }
+body.dance #earL  { transform-origin: 80% 100%; animation: danceSway .5s ease-in-out infinite; }
+body.dance #earR  { transform-origin: 20% 100%; animation: danceSway .5s ease-in-out infinite; }
+
+/* meneo suave mientras teclea/trabaja (misma idea, más tenue) */
+body.music-lite #head { animation: danceSway .6s ease-in-out infinite !important; }
+body.music-lite #earL { transform-origin: 80% 100%; animation: danceSway .6s ease-in-out infinite; }
+body.music-lite #earR { transform-origin: 20% 100%; animation: danceSway .6s ease-in-out infinite; }
+
+/* ===== baile v3 (DEFINITIVO): fotogramas fijos, suave, sin variables ni reinicios ===== */
+@keyframes danceBop { 0%, 100% { transform: translateY(0) rotate(-4deg); } 50% { transform: translateY(-6px) rotate(4deg); } }
+@keyframes danceSway { 0%, 100% { transform: rotate(-5deg); } 50% { transform: rotate(5deg); } }
+body.dance #whole { animation: danceBop .52s ease-in-out infinite !important; }
+body.dance #head  { animation: danceSway .52s ease-in-out infinite !important; }
+body.dance #tail  { animation: wagFast .42s ease-in-out infinite !important; }
+body.dance #earL  { transform-origin: 80% 100%; animation: danceSway .52s ease-in-out infinite !important; }
+body.dance #earR  { transform-origin: 20% 100%; animation: danceSway .52s ease-in-out infinite !important; }
+body.dance #eyesOpen { display: none !important; }
+body.dance #eyesHappy { display: inline !important; }
+body.music-lite #head { animation: danceSway .62s ease-in-out infinite !important; }
+body.music-lite #earL { transform-origin: 80% 100%; animation: danceSway .62s ease-in-out infinite !important; }
+body.music-lite #earR { transform-origin: 20% 100%; animation: danceSway .62s ease-in-out infinite !important; }
+
+/* ===== baile v4 (ESTABLE): rebote VERTICAL, sin balanceo lateral ===== */
+@keyframes bopUp   { 0%, 100% { transform: translateY(0); }        50% { transform: translateY(-6px); } }
+@keyframes nodTiny { 0%, 100% { transform: translateY(0) rotate(0deg); } 50% { transform: translateY(-2px) rotate(2deg); } }
+body.dance #whole { animation: bopUp .5s ease-in-out infinite !important; transform-origin: 50% 100% !important; }
+body.dance #head  { animation: nodTiny .5s ease-in-out infinite !important; }
+body.dance #tail  { animation: wagFast .42s ease-in-out infinite !important; }
+body.dance #earL, body.dance #earR { animation: none !important; transform: none !important; }
+body.dance #eyesOpen { display: none !important; }
+body.dance #eyesHappy { display: inline !important; }
+/* meneo mientras teclea con música: solo un cabeceo mínimo, nada lateral */
+body.music-lite #head { animation: nodTiny .62s ease-in-out infinite !important; }
+body.music-lite #earL, body.music-lite #earR { animation: none !important; transform: none !important; }
+body.music-lite #whole { animation: none !important; }
+
+/* ===== baile v5: 100% vertical, cero movimiento lateral ===== */
+@keyframes nodTiny { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
+body.dance #head  { animation: nodTiny .5s ease-in-out infinite !important; }
+body.music-lite #head { animation: nodTiny .62s ease-in-out infinite !important; }
+
+/* ===== al pensar/responder: quieto, sin inclinación lateral, solo mueve la cola ===== */
+body.think #head { animation: none !important; transform: none !important; }
+body.think #eyeL, body.think #eyeR { transform: translateY(-2px) !important; }   /* mirada arriba, sin desplazarse a los lados */
+body.think #tail, body.talk #tail { animation: wagFast .5s ease-in-out infinite !important; }
+body.think #whole, body.talk #whole { animation: breathe 2.6s ease-in-out infinite !important; } /* respiración sutil, nada lateral */
+
+/* ===== baile DEFINITIVO (v6): se queda quieto, mueve la CABEZA (arriba-abajo) y la COLA a la música.
+   Cero rotación/translación lateral del cuerpo. GPU-friendly (solo transform/opacity). ===== */
+@keyframes kBop  { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
+@keyframes kNod  { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
+@keyframes kWag  { 0%,100% { transform: rotate(-13deg); } 50% { transform: rotate(15deg); } }
+body.dance #whole, body.music-lite #whole,
+body.dance #head,  body.music-lite #head,
+body.dance #tail,  body.music-lite #tail,
+body.dance #earL,  body.dance #earR { will-change: transform; }
+/* baile libre (quieto): cuerpo bob suave + cabeza asiente + cola enérgica */
+body.dance #whole { animation: kBop .5s ease-in-out infinite !important; transform-origin: 50% 100% !important; }
+body.dance #head  { animation: kNod .5s ease-in-out infinite !important; transform-origin: 50% 100% !important; }
+body.dance #tail  { animation: kWag .32s ease-in-out infinite !important; transform-origin: 85% 85% !important; }
+body.dance #earL, body.dance #earR { animation: none !important; transform: none !important; }
+body.dance #eyesOpen { display: none !important; } body.dance #eyesHappy { display: inline !important; }
+/* con música mientras trabajas: solo cabeza + cola, cuerpo quieto */
+body.music-lite #whole { animation: none !important; }
+body.music-lite #head  { animation: kNod .62s ease-in-out infinite !important; transform-origin: 50% 100% !important; }
+body.music-lite #tail  { animation: kWag .42s ease-in-out infinite !important; transform-origin: 85% 85% !important; }
+body.music-lite #earL, body.music-lite #earR { animation: none !important; transform: none !important; }

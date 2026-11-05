@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data:">
+<title>Kitsu</title>
+<link rel="stylesheet" href="dock.css">
+</head>
+<body>
+  <header id="bar">
+    <div class="avatar" id="avatar" title="Kitsu">
+      <svg viewBox="40 10 120 130" aria-hidden="true"><path d="M60 72 L50 22 Q52 14 60 19 L94 52 Z" fill="#FF9A45"/><path d="M140 72 L150 22 Q148 14 140 19 L106 52 Z" fill="#FF9A45"/><path d="M64 63 L58 32 L84 55 Z" fill="#FFB7AA"/><path d="M136 63 L142 32 L116 55 Z" fill="#FFB7AA"/><path d="M46 94 Q44 50 100 46 Q156 50 154 94 Q158 112 140 122 Q122 132 100 132 Q78 132 60 122 Q42 112 46 94 Z" fill="#FF9A45"/><path d="M48 100 Q68 94 82 110 Q92 122 100 122 Q108 122 118 110 Q132 94 152 100 Q152 116 138 124 Q120 134 100 134 Q80 134 62 124 Q48 116 48 100 Z" fill="#FFF6EC"/><ellipse cx="77" cy="92" rx="9.5" ry="11.5" fill="#3B2A2A"/><ellipse cx="123" cy="92" rx="9.5" ry="11.5" fill="#3B2A2A"/><circle cx="80.5" cy="87.5" r="3.8" fill="#fff"/><circle cx="126.5" cy="87.5" r="3.8" fill="#fff"/><ellipse cx="64" cy="108" rx="8" ry="4.5" fill="#FF8FA6" opacity=".7"/><ellipse cx="136" cy="108" rx="8" ry="4.5" fill="#FF8FA6" opacity=".7"/><ellipse cx="100" cy="105" rx="4.2" ry="3.2" fill="#3B2A2A"/></svg>
+    </div>
+    <form id="cmdForm" autocomplete="off">
+      <input id="cmd" placeholder="Pregunta o comando (busca…, abre…)" spellcheck="false">
+    </form>
+    <div class="btns">
+      <button id="bMic" title="Hablar un comando (experimental)">🎙️</button>
+      <button id="bSpeak" title="Leer en voz alta la última respuesta">🔊</button>
+      <button id="bHome" title="Chat nuevo">🍃</button>
+      <button id="bExpand" title="Agrandar / achicar">⤢</button>
+      <button id="bSettings" title="Ajustes">⚙️</button>
+      <button id="bClose" title="Ocultar (Ctrl+Shift+K)">✕</button>
+    </div>
+  </header>
+
+  <section id="answer">
+    <div class="ans-head">
+      <div class="ans-title"><svg class="kface-sm" viewBox="40 10 120 130" aria-hidden="true"><path d="M60 72 L50 22 Q52 14 60 19 L94 52 Z" fill="#FF9A45"/><path d="M140 72 L150 22 Q148 14 140 19 L106 52 Z" fill="#FF9A45"/><path d="M64 63 L58 32 L84 55 Z" fill="#FFB7AA"/><path d="M136 63 L142 32 L116 55 Z" fill="#FFB7AA"/><path d="M46 94 Q44 50 100 46 Q156 50 154 94 Q158 112 140 122 Q122 132 100 132 Q78 132 60 122 Q42 112 46 94 Z" fill="#FF9A45"/><path d="M48 100 Q68 94 82 110 Q92 122 100 122 Q108 122 118 110 Q132 94 152 100 Q152 116 138 124 Q120 134 100 134 Q80 134 62 124 Q48 116 48 100 Z" fill="#FFF6EC"/><ellipse cx="77" cy="92" rx="9.5" ry="11.5" fill="#3B2A2A"/><ellipse cx="123" cy="92" rx="9.5" ry="11.5" fill="#3B2A2A"/><circle cx="80.5" cy="87.5" r="3.8" fill="#fff"/><circle cx="126.5" cy="87.5" r="3.8" fill="#fff"/><ellipse cx="100" cy="105" rx="4.2" ry="3.2" fill="#3B2A2A"/></svg> Kitsu</div>
+      <div class="ans-actions">
+        <button id="ansCopy" title="Copiar la última respuesta">📋</button>
+        <button id="ansClear" title="Vaciar la conversación">🧹</button>
+        <button id="ansClose" title="Cerrar">✕</button>
+      </div>
+    </div>
+    <div id="ansBody" class="ans-body"></div>
+    <div class="ans-foot">Desarrollado por <b>Roger Florez Camargo</b> <span class="crest">⚜️</span></div>
+  </section>
+
+  <section id="settings" hidden>
+    <div class="s-body">
+      <h2>Ajustes de Kitsu</h2>
+
+      <div class="card">
+        <h3>🦊 Zorrito</h3>
+        <label class="fl">Tu nombre (para que te salude)
+          <input id="userName" maxlength="30" placeholder="Ej.: Roger" spellcheck="false">
+        </label>
+        <label class="tg"><input type="checkbox" data-k="walk"> Pasea por el escritorio</label>
+        <label class="tg"><input type="checkbox" data-k="follow"> La ventana de Kitsu sigue al zorro</label>
+        <label class="tg"><input type="checkbox" data-k="bubble"> Mostrar resumen de la respuesta en su burbuja</label>
+        <label class="tg"><input type="checkbox" data-k="autostart"> Abrir Kitsu al iniciar Windows</label>
+      </div>
+
+      <div class="card">
+        <h3>🤓 Modo trabajo</h3>
+        <label class="tg"><input type="checkbox" data-k="workMode"> Activar modo trabajo (se pone las gafas)</label>
+        <small>Al teclear, Kitsu se pone gafas y se concentra contigo; reacciona a tus clics y al ratón. Cuando paras un rato, te felicita, se estira, bosteza y se relaja. Solo Windows.</small>
+        <label class="fl" style="margin-top:8px">Dar por terminada la tanda tras
+          <span><input id="idleSecs" type="range" min="10" max="120" step="5" style="vertical-align:middle"> <b id="idleSecsV">30</b> s sin actividad</span>
+        </label>
+        <small>🔒 Kitsu solo detecta <b>que hay</b> actividad (ritmo de tecleo, clics, movimiento). <b>No registra qué teclas pulsas</b> ni envía nada fuera de tu PC.</small>
+      </div>
+
+      <div class="card" style="border-color:var(--accent)">
+        <h3>🧠 Cerebro (Ollama, IA local)</h3>
+        <label class="tg"><input type="checkbox" data-k="brain"> Usar el cerebro para entender y actuar</label>
+        <label class="tg"><input type="checkbox" data-k="lowResource"> 🪫 Ahorro de recursos (descarga la IA al terminar — ideal para juegos)</label>
+        <small id="geminiHint" style="display:block;margin-top:4px"></small>
+        <small>Gratis y privado: la IA corre en tu PC, sin claves. Instala <a href="https://ollama.com/download/windows" data-ext>Ollama</a> y descarga un modelo con <code>ollama pull qwen3:4b</code>. Ollama debe estar abierto.</small>
+        <label class="fl" style="margin-top:6px">Modelo
+          <div class="row"><input id="geminiModel" list="gmodels" spellcheck="false" placeholder="qwen3:4b"><button id="bGList" class="small">Cargar</button></div>
+          <datalist id="gmodels"></datalist>
+        </label>
+        <div class="row">
+          <button id="bGTest" class="small">✓ Probar conexión</button>
+          <button id="bGSave" class="small">Guardar</button>
+        </div>
+        <small id="gStatus"></small>
+        <div class="row" style="margin-top:8px; gap:6px">
+          <label class="fl" style="flex:1"><span style="font-size:11.5px">Idioma</span>
+            <select id="brainLang"><option value="es">Español</option><option value="en">Inglés</option><option value="auto">Automático</option></select>
+          </label>
+          <label class="fl" style="flex:1"><span style="font-size:11.5px">Estilo</span>
+            <select id="brainStyle"><option value="precise">Preciso</option><option value="balanced">Equilibrado</option><option value="creative">Creativo</option></select>
+          </label>
+          <label class="fl" style="flex:1"><span style="font-size:11.5px">Longitud</span>
+            <select id="brainLength"><option value="short">Breve</option><option value="normal">Normal</option><option value="long">Amplia</option></select>
+          </label>
+        </div>
+        <small>“Preciso” evita que invente; “Español” fuerza el idioma. Si responde raro o en inglés, usa Preciso + Español. Un modelo más grande (qwen2.5:7b) responde mucho mejor.</small>
+        <small>Kitsu usa Ollama (IA local, privada, sin claves). Lo que escribas lo interpreta e puede abrir apps, buscar, programar tareas, limpiar, optimizar u ordenar carpetas.</small>
+      </div>
+
+      <div class="card">
+        <h3>🎙️ Voz y comandos</h3>
+        <label class="tg"><input type="checkbox" data-k="wake"> Escucharme por voz (di “Kitsu…”, “Ki…” o “hijo…”)</label>
+        <small>Usa el <b>Reconocimiento de voz de Windows</b> (local, sin internet) y tu <b>micrófono predeterminado</b> (el que elijas en Windows, incluido el de tu cámara). Para español necesitas su paquete de voz: Configuración → Hora e idioma → Voz. También puedes activarlo con el botón 🎙️ de la barra.</small>
+        <div style="margin-top:8px">
+          <b style="font-size:12.5px">🎵 Multimedia:</b>
+          <small style="display:block">“pausa”, “siguiente”, “anterior”, “sube/baja el volumen”, “silencia”, “para la música”.</small>
+          <b style="font-size:12.5px">📸 Pantalla:</b>
+          <small style="display:block">“captura” (o Ctrl+Shift+S) · “graba” / “para de grabar” (o <b>Alt+F9</b>).</small>
+          <b style="font-size:12.5px">🗂️ Apps:</b>
+          <small style="display:block">“abre …”, “cierra …” (te pide confirmación), “dónde estoy”.</small>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>👗 Armario de Kitsu</h3>
+        <div id="wardrobe" class="wardrobe"></div>
+        <small>Toca para poner o quitar. Puedes combinar varios.</small>
+      </div>
+
+      <div class="card">
+        <h3>⏰ Tareas programadas</h3>
+        <div id="taskList" class="tasklist"></div>
+        <div class="taskadd">
+          <div class="row">
+            <input id="tTime" type="time" value="09:00">
+            <select id="tDays">
+              <option value="all">Todos los días</option>
+              <option value="weekdays">Lunes a viernes</option>
+              <option value="weekend">Fines de semana</option>
+              <option value="once">Una sola vez</option>
+            </select>
+          </div>
+          <div class="row">
+            <select id="tAction">
+              <option value="say">Recordarme…</option>
+              <option value="open">Abrir app o web…</option>
+              <option value="search">Buscar en Google…</option>
+              <option value="ask">Preguntarle a Kitsu…</option>
+              <option value="clean">Limpiar temporales</option>
+              <option value="diag">Diagnóstico del PC</option>
+            </select>
+          </div>
+          <input id="tArg" placeholder="Texto / app / web (según la acción)">
+          <button id="tAdd" class="small">➕ Añadir tarea</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>🗂️ Carpetas (Descargas)</h3>
+        <label class="tg"><input type="checkbox" data-k="watch"> Vigilar y actuar sobre descargas nuevas</label>
+        <label class="tg"><input type="checkbox" data-k="announceDownloads"> Avisarme cuando termine CUALQUIER descarga (Word, Excel, PNG, ZIP…)</label>
+        <label class="tg"><input type="checkbox" data-k="autoExtract"> Extraer .zip/.rar en su propia carpeta</label>
+        <label class="tg"><input type="checkbox" data-k="organize"> Ordenar por tipo (Imágenes, Documentos, Web, Audio…)</label>
+        <label class="tg"><input type="checkbox" data-k="subByFormat"> Subcarpetas por formato (Documentos/PDF, Documentos/Excel…)</label>
+        <label class="tg"><input type="checkbox" data-k="watchDocuments"> Vigilar y ordenar también mi carpeta Documentos</label>
+        <label class="tg"><input type="checkbox" data-k="recentFolder"> Crear "⭐ Recientes" con lo último (el último primero)</label>
+        <label class="tg"><input type="checkbox" data-k="groupFamilies"> Juntar nombres repetidos en una carpeta (Kitsu-v4.x, copia (1)/(2)…)</label>
+        <label class="tg"><input type="checkbox" data-k="dedupe"> Mandar archivos repetidos a la Papelera (recuperables)</label>
+        <label class="tg"><input type="checkbox" data-k="trashArchive"> Tras extraer un comprimido, enviarlo a la Papelera</label>
+        <div class="row" style="margin-top:6px">
+          <button id="bWatchDir" class="small">📁 Carpeta…</button>
+          <button id="bOrganizeNow" class="small">🗂️ Ordenar ahora</button>
+          <button id="bUndo" class="small ghost">↩️ Deshacer último</button>
+        </div>
+        <small id="watchDirLbl">Carpeta: Descargas</small>
+        <small>Los .rar necesitan 7-Zip (gratis) instalado; .zip funciona sin nada. Los repetidos se detectan por contenido, no por nombre.</small>
+      </div>
+
+      <div class="card">
+        <h3>🧹 Mantenimiento y optimización</h3>
+        <div class="row">
+          <button id="bDiag" class="small">🔍 Diagnóstico</button>
+          <button id="bClean" class="small">🧹 Limpiar temporales</button>
+        </div>
+        <div class="row" style="margin-top:6px">
+          <button id="bOptimize" class="small">⚡ Optimizar (RAM + red)</button>
+          <button id="bDesktop" class="small">🖥️ Ordenar Escritorio</button>
+        </div>
+        <div class="row" style="margin-top:6px">
+          <button id="bDocuments" class="small">📑 Ordenar Documentos</button>
+        </div>
+        <label class="tg" style="margin-top:6px"><input type="checkbox" data-k="autoOptimize"> Optimizar automáticamente cada tanto (RAM + DNS)</label>
+        <small>Optimizar = libera la RAM inactiva y vacía la caché DNS. Es seguro, pero <b>honesto</b>: la RAM se vuelve a usar sola (normal) y no fuerzo GPU/CPU con “aceleradores” porque no ayudan y pueden dañar. Para liberar VRAM a tope, usa el modo gaming. Ordenar el Escritorio conserva tus accesos directos (iconos de juegos).</small>
+      </div>
+
+      <div class="card">
+        <h3>📖 Documentos</h3>
+        <small>Arrastra un <b>PDF, Word, Excel</b> o un <b>comprimido</b> y suéltalo <b>sobre el zorrito</b>. Lo leerá y te lo resume con la IA local (o lo extrae si es comprimido).</small>
+      </div>
+
+      <div class="card">
+        <h3>🔔 Avisos</h3>
+        <label class="tg"><input type="checkbox" data-k="notify"> Notificaciones de Windows al terminar o pedir permiso</label>
+      </div>
+
+      <div class="card">
+        <h3>🧡 Compañía</h3>
+        <label class="tg"><input type="checkbox" data-k="greet"> Saludarme según la hora del día</label>
+        <label class="tg"><input type="checkbox" data-k="nudge"> Avisarme si llevo mucho rato trabajando</label>
+        <label class="tg"><input type="checkbox" data-k="aware"> Comentar según la app que esté usando</label>
+        <label class="tg"><input type="checkbox" data-k="gaming"> 🎮 Modo gaming automático (libera la GPU al jugar a pantalla completa)</label>
+        <small>Al detectar un juego, Kitsu descarga la IA de la GPU (sin desinstalarla) y pausa lo de fondo; al salir, todo vuelve solo. Ideal para tu RTX con Qwen2.5 7B. También: escribe “modo juego” / “modo juego off”.</small>
+        <label class="tg"><input type="checkbox" data-k="musicReact"> Bailar cuando suene música (audio del sistema, también con audífonos)</label>
+        <label class="tg"><input type="checkbox" data-k="noiseReact"> Reaccionar también al ruido del micrófono</label>
+        <small>El micrófono solo mide el <b>nivel</b> de sonido para que baile; <b>nunca graba</b> ni envía nada.</small>
+        <small>“Comentar según la app” solo mira el nombre de la ventana activa, en tu PC. No lee tu contenido ni lo envía a ningún lado. Solo Windows.</small>
+        <p class="muted" style="margin-top:8px">También puedes escribir <code>modo trabajo</code>, <code>descansa</code>, <code>juega</code>, <code>me llamo Roger</code>, o hacerle doble clic para un truco.</p>
+      </div>
+
+      <div class="card">
+        <h3>🔊 Voz</h3>
+        <label class="tg"><input type="checkbox" data-k="readAloud"> Leer las respuestas en voz alta</label>
+        <label class="fl">Motor de voz
+          <select id="voiceEngine">
+            <option value="auto">Automático (Piper si está, si no Windows)</option>
+            <option value="piper">Piper (voz neuronal, más natural)</option>
+            <option value="windows">Windows (gratis, siempre disponible)</option>
+          </select>
+        </label>
+        <div id="piperBox" class="google-box" style="display:none">
+          <strong>🎙️ Voz natural Piper (local y gratis)</strong>
+          <p id="piperStatus" class="muted" style="margin:4px 0 8px"></p>
+          <div class="row">
+            <button id="bPiperFolder" class="small">📁 Carpeta Piper</button>
+            <button id="bPiperVoice" class="small ghost">Elegir voz (.onnx)</button>
+          </div>
+          <small>Descarga <a href="https://github.com/rhasspy/piper/releases" data-ext>piper.exe</a> y una voz en español (p. ej. <a href="https://huggingface.co/rhasspy/piper-voices/tree/main/es" data-ext>es_MX/es_ES</a>, los archivos .onnx y .onnx.json) y ponlos en esa carpeta.</small>
+        </div>
+        <label class="fl">Voz de Windows
+          <select id="voice"><option value="">Automática según el idioma</option></select>
+        </label>
+        <label class="fl">Velocidad <input id="rate" type="range" min="0.7" max="1.6" step="0.05"></label>
+        <small>Más voces de Windows: Configuración → Hora e idioma → Voz → Agregar voces.</small>
+      </div>
+
+      <div class="card">
+        <h3>🌐 Extensión para Chrome / Edge</h3>
+        <ol>
+          <li>Abre <b>chrome://extensions</b> (o <b>edge://extensions</b>).</li>
+          <li>Activa <b>Modo de desarrollador</b>.</li>
+          <li>Pulsa <b>Cargar descomprimida</b> y elige la carpeta de la extensión.</li>
+        </ol>
+        <button id="bExt" class="small">Abrir carpeta de la extensión</button>
+      </div>
+
+      <div class="card">
+        <h3>⌨️ Comandos y atajos</h3>
+        <ul class="cmds">
+          <li><code>busca recetas de arepas</code> → Google</li>
+          <li><code>youtube lofi</code> → YouTube</li>
+          <li><code>abre spotify</code>, <code>abre vscode</code>, <code>abre github.com</code></li>
+          <li><code>mapa Barranquilla</code> → Google Maps</li>
+          <li>Cualquier otra cosa → se la pregunta a Kitsu (IA local Ollama)</li>
+          <li><b>Ctrl+Shift+K</b> mostrar/ocultar · <b>Ctrl+Shift+L</b> mandar lo copiado al chat</li>
+        </ul>
+      </div>
+    </div>
+    <footer class="s-foot"><button id="bDone" class="primary">Listo</button></footer>
+  </section>
+
+  <script src="dock.js"></script>
+</body>
+</html>

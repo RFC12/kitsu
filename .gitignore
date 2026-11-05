@@ -1,0 +1,15 @@
+# Dependencias y builds
+node_modules/
+dist/
+out/
+*.log
+
+# Build del ayudante de voz (.NET)
+native/kitsu-stt/bin/
+native/kitsu-stt/obj/
+native/kitsu-stt/out/kitsu-stt.*
+
+# Sistema
+.DS_Store
+Thumbs.db
+desktop.ini

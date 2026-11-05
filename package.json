@@ -1,0 +1,66 @@
+{
+  "name": "kitsu-zorrito",
+  "productName": "Kitsu",
+  "version": "4.20.3",
+  "description": "Kitsu: zorrito kawaii de escritorio con cerebro local (Ollama)",
+  "main": "src/main.js",
+  "author": "Roger Florez",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win portable nsis --x64"
+  },
+  "build": {
+    "appId": "com.rogerflorez.kitsu",
+    "productName": "Kitsu",
+    "files": [
+      "src/**/*",
+      "assets/**/*",
+      "package.json",
+      "node_modules/**/*"
+    ],
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "win": {
+      "icon": "build/icon.ico",
+      "target": [
+        "portable",
+        "nsis"
+      ]
+    },
+    "portable": {
+      "artifactName": "Kitsu-Portable-${version}.exe"
+    },
+    "nsis": {
+      "artifactName": "Kitsu-Instalador-${version}.exe",
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "Kitsu"
+    },
+    "extraResources": [
+      {
+        "from": "extension",
+        "to": "extension"
+      },
+      {
+        "from": "native/kitsu-stt/out",
+        "to": "kitsu-stt",
+        "filter": ["**/*"]
+      }
+    ]
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  },
+  "dependencies": {
+    "pdf-parse": "^1.1.1",
+    "mammoth": "^1.8.0",
+    "xlsx": "^0.18.5",
+    "docx": "^9.0.2",
+    "pptxgenjs": "^3.12.0"
+  }
+}

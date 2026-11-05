@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'">
+<title>Kitsu</title>
+<link rel="stylesheet" href="fox.css">
+</head>
+<body class="idle">
+  <div id="bubble"><span id="bubble-text"></span></div>
+
+  <div id="stage">
+    <div id="zzz"><span>z</span><span>z</span><span>Z</span></div>
+    <div id="hearts"></div>
+
+    <svg id="fox" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg" aria-label="Kitsu el zorrito">
+      <defs>
+        <linearGradient id="fur" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#FFA552"/>
+          <stop offset="1" stop-color="#F57F2A"/>
+        </linearGradient>
+        <linearGradient id="furDark" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#F58A35"/>
+          <stop offset="1" stop-color="#E06A1D"/>
+        </linearGradient>
+      </defs>
+
+      <ellipse id="shadow" cx="100" cy="190" rx="46" ry="6" fill="#000" opacity=".16"/>
+
+      <g id="flip">
+        <g id="whole">
+          <!-- cola -->
+          <g id="tail">
+            <path d="M70 168 C 34 176, 10 150, 14 116 C 17 92, 34 78, 46 80 C 40 98, 44 122, 58 140 C 64 148, 72 154, 80 156 Z" fill="url(#furDark)" stroke="#D9641B" stroke-width="2" stroke-linejoin="round"/>
+            <path d="M14 116 C 17 92, 34 78, 46 80 C 41 92, 40 102, 42 110 C 32 116, 22 118, 14 116 Z" fill="#FFF6EC"/>
+          </g>
+
+          <!-- patas traseras -->
+          <rect id="legC" class="leg" x="66" y="166" width="16" height="22" rx="8" fill="#6B3B24"/>
+          <rect id="legD" class="leg" x="118" y="166" width="16" height="22" rx="8" fill="#6B3B24"/>
+
+          <!-- cuerpo -->
+          <ellipse cx="100" cy="152" rx="40" ry="31" fill="url(#fur)"/>
+          <ellipse cx="100" cy="158" rx="23" ry="21" fill="#FFF6EC"/>
+
+          <!-- tecladito (modo trabajo, al escribir) -->
+          <g id="keyboard">
+            <rect x="58" y="171" width="84" height="20" rx="5" fill="#6B4A38" stroke="#4A3226" stroke-width="2"/>
+            <rect x="61" y="173" width="78" height="9.5" rx="3" fill="#8A6350"/>
+            <g fill="#FFF3E8" opacity=".92">
+              <rect x="64" y="174" width="6" height="4" rx="1"/><rect x="72" y="174" width="6" height="4" rx="1"/><rect x="80" y="174" width="6" height="4" rx="1"/><rect x="88" y="174" width="6" height="4" rx="1"/><rect x="96" y="174" width="6" height="4" rx="1"/><rect x="104" y="174" width="6" height="4" rx="1"/><rect x="112" y="174" width="6" height="4" rx="1"/><rect x="120" y="174" width="6" height="4" rx="1"/><rect x="128" y="174" width="6" height="4" rx="1"/>
+              <rect x="68" y="179" width="6" height="4" rx="1"/><rect x="76" y="179" width="6" height="4" rx="1"/><rect x="84" y="179" width="6" height="4" rx="1"/><rect x="92" y="179" width="6" height="4" rx="1"/><rect x="100" y="179" width="6" height="4" rx="1"/><rect x="108" y="179" width="6" height="4" rx="1"/><rect x="116" y="179" width="6" height="4" rx="1"/><rect x="124" y="179" width="6" height="4" rx="1"/>
+            </g>
+          </g>
+
+          <!-- mouse (modo trabajo, al usar el ratón) -->
+          <g id="mouse">
+            <path d="M112 162 C 120 150 134 150 139 140" fill="none" stroke="#4A3226" stroke-width="2.2" stroke-linecap="round"/>
+            <ellipse cx="112" cy="183" rx="17" ry="21" fill="#F3EAE1" stroke="#4A3226" stroke-width="2.4"/>
+            <path id="mbtnL" d="M95.5 180 Q95 164 112 162 L112 180 Z" fill="#FF8A3D" fill-opacity="0"/>
+            <path id="mbtnR" d="M128.5 180 Q129 164 112 162 L112 180 Z" fill="#FF8A3D" fill-opacity="0"/>
+            <line x1="112" y1="162" x2="112" y2="180" stroke="#4A3226" stroke-width="1.6"/>
+            <ellipse cx="112" cy="170" rx="2.3" ry="3.4" fill="#C9A68E"/>
+          </g>
+
+          <!-- patas delanteras -->
+          <rect id="legA" class="leg" x="80" y="168" width="15" height="22" rx="7.5" fill="#5A2F1C"/>
+          <rect id="legB" class="leg" x="105" y="168" width="15" height="22" rx="7.5" fill="#5A2F1C"/>
+
+          <!-- cabeza -->
+          <g id="head">
+            <g id="earL" class="ear">
+              <path d="M60 72 L50 22 Q52 14 60 19 L94 52 Z" fill="url(#fur)" stroke="#F57F2A" stroke-width="4" stroke-linejoin="round"/>
+              <path d="M64 63 L58 32 L84 55 Z" fill="#FFB7AA"/>
+              <path d="M50 22 Q52 14 60 19 L66 25 L53 33 Z" fill="#5A2F1C"/>
+            </g>
+            <g id="earR" class="ear">
+              <path d="M140 72 L150 22 Q148 14 140 19 L106 52 Z" fill="url(#fur)" stroke="#F57F2A" stroke-width="4" stroke-linejoin="round"/>
+              <path d="M136 63 L142 32 L116 55 Z" fill="#FFB7AA"/>
+              <path d="M150 22 Q148 14 140 19 L134 25 L147 33 Z" fill="#5A2F1C"/>
+            </g>
+
+            <path d="M46 94 Q44 50 100 46 Q156 50 154 94 Q158 112 140 122 Q122 132 100 132 Q78 132 60 122 Q42 112 46 94 Z" fill="url(#fur)"/>
+            <path d="M48 100 Q68 94 82 110 Q92 122 100 122 Q108 122 118 110 Q132 94 152 100 Q152 116 138 124 Q120 134 100 134 Q80 134 62 124 Q48 116 48 100 Z" fill="#FFF6EC"/>
+            <!-- mechón -->
+            <path d="M92 48 Q100 58 108 48 Q104 56 100 60 Q96 56 92 48 Z" fill="#E06A1D" opacity=".55"/>
+
+            <!-- ojos abiertos -->
+            <g id="eyesOpen">
+              <g id="eyeL"><ellipse cx="77" cy="92" rx="9.5" ry="11.5" fill="#3B2A2A"/><circle cx="80.5" cy="87.5" r="3.8" fill="#fff"/><circle cx="74" cy="97" r="1.7" fill="#fff"/></g>
+              <g id="eyeR"><ellipse cx="123" cy="92" rx="9.5" ry="11.5" fill="#3B2A2A"/><circle cx="126.5" cy="87.5" r="3.8" fill="#fff"/><circle cx="120" cy="97" r="1.7" fill="#fff"/></g>
+            </g>
+            <!-- ojos felices ^^ -->
+            <g id="eyesHappy" fill="none" stroke="#3B2A2A" stroke-width="3.2" stroke-linecap="round">
+              <path d="M68 95 Q77 83 86 95"/><path d="M114 95 Q123 83 132 95"/>
+            </g>
+            <!-- ojos dormidos -->
+            <g id="eyesSleep" fill="none" stroke="#3B2A2A" stroke-width="3" stroke-linecap="round">
+              <path d="M68 92 Q77 99 86 92"/><path d="M114 92 Q123 99 132 92"/>
+            </g>
+            <!-- ojos >< (cuando lo cargas) -->
+            <g id="eyesSquish" fill="none" stroke="#3B2A2A" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M70 86 L83 92 L70 98"/><path d="M130 86 L117 92 L130 98"/>
+            </g>
+
+            <!-- gafas de concentración (modo trabajo) -->
+            <g id="glasses">
+              <rect x="61" y="80" width="33" height="24" rx="11" fill="#CFefff" fill-opacity=".18" stroke="#4A3226" stroke-width="3.6"/>
+              <rect x="106" y="80" width="33" height="24" rx="11" fill="#CFefff" fill-opacity=".18" stroke="#4A3226" stroke-width="3.6"/>
+              <path d="M94 90 Q100 85 106 90" fill="none" stroke="#4A3226" stroke-width="3.4"/>
+              <path d="M61 86 L50 82" fill="none" stroke="#4A3226" stroke-width="3" stroke-linecap="round"/>
+              <path d="M139 86 L150 82" fill="none" stroke="#4A3226" stroke-width="3" stroke-linecap="round"/>
+              <rect id="glint" x="65" y="84" width="11" height="6" rx="3" fill="#fff" opacity=".75"/>
+            </g>
+            <!-- gota de esfuerzo (al teclear) -->
+            <path id="effort" d="M152 66 Q158 76 152 83 Q146 76 152 66 Z" fill="#8FD3FF" opacity=".9"/>
+
+            <ellipse cx="64" cy="108" rx="8" ry="4.5" fill="#FF8FA6" opacity=".7"/>
+            <ellipse cx="136" cy="108" rx="8" ry="4.5" fill="#FF8FA6" opacity=".7"/>
+
+            <ellipse cx="100" cy="105" rx="4.2" ry="3.2" fill="#3B2A2A"/>
+            <path id="mouthClosed" d="M92 110 Q96 115.5 100 110 Q104 115.5 108 110" fill="none" stroke="#3B2A2A" stroke-width="2.2" stroke-linecap="round"/>
+            <ellipse id="mouthTalk" cx="100" cy="114" rx="5" ry="4.5" fill="#C9475D" stroke="#3B2A2A" stroke-width="1.8"/>
+
+            <!-- ARMARIO (se mueven CON la cabeza): gafas de sol, diadema, gorro, corona -->
+            <g id="acc-gafasol"><rect x="62" y="84" width="30" height="18" rx="8" fill="#2B2B33"/><rect x="108" y="84" width="30" height="18" rx="8" fill="#2B2B33"/><path d="M92 90 Q100 86 108 90" fill="none" stroke="#2B2B33" stroke-width="3.2"/><path d="M62 88 L50 84" stroke="#2B2B33" stroke-width="3" stroke-linecap="round"/><path d="M138 88 L150 84" stroke="#2B2B33" stroke-width="3" stroke-linecap="round"/><rect x="66" y="87" width="8" height="4" rx="2" fill="#5a5a6a"/></g>
+            <g id="acc-diadema" transform="translate(68,70)"><circle cx="-6" r="4.2" fill="#FFB7CC"/><circle cx="6" r="4.2" fill="#FFB7CC"/><circle cy="-6" r="4.2" fill="#FFB7CC"/><circle cy="6" r="4.2" fill="#FFB7CC"/><circle r="4.6" fill="#FF8FB0"/><circle r="2.3" fill="#FFD34E"/></g>
+            <g id="acc-gorro"><path d="M64 71 Q100 28 136 71 Z" fill="#E0566B"/><rect x="62" y="67" width="76" height="10" rx="5" fill="#FFF6EC"/><circle cx="100" cy="33" r="8" fill="#FFF6EC"/></g>
+            <g id="acc-corona"><path d="M73 62 L80 40 L90 55 L100 35 L110 55 L120 40 L127 62 Z" fill="#FFD34E" stroke="#E0A92E" stroke-width="2" stroke-linejoin="round"/><circle cx="100" cy="44" r="3" fill="#FF6F91"/><circle cx="82" cy="49" r="2.4" fill="#6AB0E0"/><circle cx="118" cy="49" r="2.4" fill="#6AB0E0"/></g>
+          </g>
+
+          <!-- ARMARIO (al cuello/pecho, se mueven con el cuerpo): bufanda y moño -->
+          <g id="acc-bufanda"><path d="M60 126 Q100 150 140 126 L140 135 Q100 159 60 135 Z" fill="#6AB0E0"/><rect x="118" y="130" width="12" height="32" rx="4" fill="#6AB0E0"/><rect x="120" y="138" width="8" height="6" fill="#4F97C9"/><rect x="120" y="150" width="8" height="6" fill="#4F97C9"/></g>
+          <g id="acc-mono"><path d="M100 132 L83 123 L83 141 Z" fill="#E0566B"/><path d="M100 132 L117 123 L117 141 Z" fill="#E0566B"/><circle cx="100" cy="132" r="4.5" fill="#B83048"/></g>
+        </g>
+      </g>
+    </svg>
+  </div>
+
+  <script src="fox.js"></script>
+</body>
+</html>

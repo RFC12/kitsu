@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data:">
+<title>Kitsu · Organización del escritorio</title>
+<link rel="stylesheet" href="organizer.css">
+</head>
+<body>
+  <header id="bar">
+    <div class="title"><span class="dot"></span> Kitsu · <b>Organización del escritorio</b></div>
+    <div class="sp"></div>
+    <select id="preset" title="Estilo de distribución">
+      <option value="equilibrado">Equilibrado</option>
+      <option value="columnas">Columnas (pro)</option>
+      <option value="minimal">Minimal</option>
+      <option value="productividad">Productividad</option>
+      <option value="compacto">Compacto</option>
+    </select>
+    <button id="bClose" title="Cerrar">✕</button>
+  </header>
+
+  <main id="body">
+    <div id="summary" class="summary">Analizando tu escritorio… 🔎</div>
+
+    <div id="controls" class="controls">
+      <label class="tg"><input type="checkbox" id="cActive"> Organización activa</label>
+      <label class="tg"><input type="checkbox" id="cHide"> Ocultar iconos nativos de Windows</label>
+      <label class="tg"><input type="checkbox" id="cEmbed"> Fijar al escritorio (detrás de las apps)</label>
+      <label class="tg"><input type="checkbox" id="cAutoApps"> Detectar apps recién instaladas y clasificarlas solas</label>
+      <label class="tg"><input type="checkbox" id="cLock"> Bloquear grupos</label>
+      <div class="ctl-btns">
+        <button id="bResetKitsu" class="ghost mini">♻️ Restablecer diseño Kitsu</button>
+        <button id="bRestoreNative" class="ghost mini">🪟 Restaurar escritorio original</button>
+      </div>
+      <div id="hostWarn" class="warn" hidden>⚠️ En este equipo no puedo ocultar los iconos nativos de Windows; los grupos igual se muestran, pero verás también tus iconos normales.</div>
+    </div>
+
+    <div class="sect-title">Kitsu sugiere estos grupos <small>(no se mueve ni borra ningún archivo)</small></div>
+    <div id="groups" class="groups"></div>
+
+    <div class="sect-title">Vista previa del contenido</div>
+    <div id="preview" class="preview"></div>
+  </main>
+
+  <footer id="actions">
+    <div class="left">
+      <button id="bAnalyze" class="ghost">🔎 Analizar</button>
+      <button id="bPreview" class="ghost">👁️ Vista previa</button>
+      <button id="bUndo" class="ghost">↩️ Deshacer</button>
+      <button id="bSave" class="ghost">💾 Guardar diseño</button>
+    </div>
+    <div class="right">
+      <button id="bApply" class="primary">✨ Aplicar</button>
+    </div>
+  </footer>
+  <div class="brand">Desarrollado por <b>Roger Florez Camargo</b> ⚜️</div>
+
+  <script src="organizer.js"></script>
+</body>
+</html>

@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data:">
+<title>Kitsu grupo</title>
+<link rel="stylesheet" href="group.css">
+</head>
+<body>
+  <div id="card">
+    <header id="head" title="Arrastra para mover · doble clic para plegar">
+      <span id="chev">▾</span>
+      <span id="title">Grupo</span>
+      <span class="sp"></span>
+      <button id="bClose" title="Cerrar grupo">✕</button>
+    </header>
+    <div id="bar">
+      <input id="search" type="text" placeholder="Buscar…" spellcheck="false">
+      <button id="bAdd" title="Añadir una app a este grupo">＋</button>
+    </div>
+    <div id="items"></div>
+  </div>
+  <script src="group.js"></script>
+</body>
+</html>
