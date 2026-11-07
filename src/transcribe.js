@@ -63,9 +63,17 @@ window.tr.onLivePartial((d) => setPartial(d.t));
 window.tr.onLiveSeg((d) => commitSeg(d.t));
 window.tr.onFileSeg((d) => addSeg(d.text, false));
 window.tr.onFileDone((d) => { $('status').textContent = '✓ Transcrito: ' + d.file; });
+let summaryText = '';
+function renderSummary(t) {
+  // Markdown ligero y seguro: escapar, luego **negrita** y encabezados con emoji.
+  let h = esc(t);
+  h = h.replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
+  h = h.replace(/^(\s*)([📌🗂️✅📝🧠].*)$/gm, '$1<span class="sh">$2</span>');
+  $('summary').innerHTML = h;
+}
 window.tr.onSummary((d) => {
-  if (d.cleared) { $('summary').innerHTML = '<div class="hint">Aquí verás los temas.</div>'; return; }
-  if (d.topics) { $('summary').textContent = d.topics; return; }
+  if (d.cleared) { summaryText = ''; $('summary').innerHTML = '<div class="hint">Aquí verás los temas.</div>'; return; }
+  if (d.topics) { summaryText = d.topics; renderSummary(d.topics); return; }
   if (d.note) { $('summary').innerHTML = '<div class="hint">' + esc(d.note) + '</div>'; }
 });
 
@@ -73,7 +81,7 @@ $('bLive').onclick = () => { if (isLive) window.tr.liveStop(); else window.tr.li
 $('bFile').onclick = () => window.tr.pickFile();
 $('bClear').onclick = () => { transcriptEl.innerHTML = '<div class="hint">Limpio. Listo para transcribir.</div>'; transcriptText = ''; partialEl = null; $('summary').innerHTML = '<div class="hint">Aquí verás los temas.</div>'; window.tr.clear(); };
 $('bCopyT').onclick = () => window.tr.copy(transcriptText);
-$('bCopyS').onclick = () => window.tr.copy($('summary').textContent || '');
+$('bCopyS').onclick = () => window.tr.copy(summaryText || $('summary').textContent || '');
 $('bSum').onclick = () => { const t = ($('pasteBox') && $('pasteBox').value || '').trim(); window.tr.summarize(t); };
 $('bClose').onclick = () => window.tr.close();
 

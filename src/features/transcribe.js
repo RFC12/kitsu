@@ -56,7 +56,7 @@ module.exports = function createTranscribe(ctx) {
     live.on('close', () => { live = null; clearInterval(sumTimer); ctx.send('tr:status', { live: false }); });
     live.on('error', () => { live = null; ctx.send('tr:status', { error: 'spawn' }); });
     clearInterval(sumTimer);
-    sumTimer = setInterval(() => { if (liveBuf.length) doLiveSummary(); }, 30000);  // resumen cada 30 s (ligero, no traba)
+    sumTimer = setInterval(() => { if (liveBuf.length) doLiveSummary(); }, 45000);  // temas en vivo cada 45 s (no satura)
   }
   function onLiveLine(line) {
     if (line.startsWith('READY:')) { ctx.send('tr:status', { live: true, msg: '🎙️ Escuchando: ' + line.slice(6) }); ctx.sendFox('Estoy escuchando el audio de tu PC y lo voy transcribiendo 🎧'); }
@@ -64,27 +64,28 @@ module.exports = function createTranscribe(ctx) {
     else if (line.startsWith('PARTIAL:')) { try { const s = JSON.parse(line.slice(8)); ctx.send('tr:live-partial', { t: s.t || '' }); } catch {} }
     else if (line.startsWith('SEG:')) { try { const s = JSON.parse(line.slice(4)); if (s.t) { liveBuf.push(s.t); charsSinceSum += s.t.length; ctx.send('tr:live-seg', { t: s.t });
       // Resumen DINÁMICO: en cuanto hay bastante texto nuevo (y no muy seguido), actualiza los temas.
-      if (charsSinceSum >= 320 && Date.now() - lastSumAt > 15000) doLiveSummary();
+      if (charsSinceSum >= 450 && Date.now() - lastSumAt > 30000) doLiveSummary();
     } } catch {} }
     else if (line.startsWith('ERR:')) ctx.send('tr:status', { error: line.slice(4) });
   }
   function stopLive() {
     clearInterval(sumTimer); sumTimer = null;
     if (live) { try { live.kill(); } catch {} live = null; }
-    if (liveBuf.length) doLiveSummary();
+    // Al detener, la GPU queda libre: genera el resumen COMPLETO y explicado.
+    if (liveBuf.length) summarizeText('');
     ctx.send('tr:status', { live: false, msg: 'Captura detenida' });
   }
   function doLiveSummary() {
     if (summing) return;                 // no encimar llamadas a la IA
     summing = true; lastSumAt = Date.now(); charsSinceSum = 0;
-    summarize(liveBuf.join(' ').slice(-6000), (topics, err) => { summing = false; if (topics) ctx.send('tr:summary', { topics }); else if (err) ctx.send('tr:summary', { note: err }); });
+    summarize(liveBuf.join(' ').slice(-9000), (topics, err) => { summing = false; if (topics) ctx.send('tr:summary', { topics }); else if (err) ctx.send('tr:summary', { note: err }); }, false);
   }
-  // Resumen MANUAL (botón "Resumir ahora" o pegar un texto). Si llega texto, resume ESE texto.
+  // Resumen COMPLETO manual (botón "Resumir" o pegar un texto). Si llega texto, resume ESE texto.
   function summarizeText(text) {
     const src = (text && text.trim()) ? text.trim() : liveBuf.join(' ');
     if (!src || src.replace(/\s/g, '').length < 20) { ctx.send('tr:summary', { note: 'Pega un texto o deja que Kitsu escuche un poco antes de resumir.' }); return; }
-    ctx.send('tr:summary', { note: 'Resumiendo… 🧠' });
-    summarize(src.slice(-8000), (topics, err) => { if (topics) ctx.send('tr:summary', { topics }); else ctx.send('tr:summary', { note: err || 'No obtuve resumen.' }); });
+    ctx.send('tr:summary', { note: 'Preparando un resumen completo… 🧠 (unos segundos)' });
+    summarize(src.slice(-11000), (topics, err) => { if (topics) ctx.send('tr:summary', { topics }); else ctx.send('tr:summary', { note: err || 'No obtuve resumen.' }); }, true);
   }
   // Vaciar todo (botón Limpiar): borra lo acumulado para que el resumen NO reaparezca con lo viejo.
   function clearLive() {
@@ -93,18 +94,31 @@ module.exports = function createTranscribe(ctx) {
   }
 
   // ---------- Resumen de temas con Ollama ----------
-  async function summarize(text, cb) {
+  async function summarize(text, cb, full) {
     if (!text || text.replace(/\s/g, '').length < 20) { cb('', ''); return; }
     const c = ctx.getConfig();
     try { if (ctx.ensureOllama) { const ok = await ctx.ensureOllama(); if (!ok) { cb('', 'No pude conectar con Ollama. Ábrelo (o instálalo) para ver los temas.'); return; } } } catch (e) {}
-    const prompt = 'A partir de esta transcripción (puede estar en curso), dame un resumen DINÁMICO y breve de los TEMAS que se están tratando, en viñetas cortas y claras en español. No inventes nada que no esté en el texto.\n\nTRANSCRIPCIÓN:\n' + text;
+    const sys = 'Eres un asistente que resume reuniones, clases y videollamadas en español claro y bien explicado. ' +
+      'Usas SOLO la información de la transcripción; no inventas. Si algo está incompleto, lo indicas con naturalidad.';
+    const prompt =
+      'Resume la siguiente transcripción (puede estar en curso) de forma COMPLETA y EXPLICADA, con esta estructura exacta y en español:\n\n' +
+      '📌 Resumen general\n' +
+      '(2 a 4 frases que expliquen de qué trata, el contexto y quién habla si se deduce.)\n\n' +
+      '🗂️ Temas tratados\n' +
+      '(Una viñeta por cada tema. En cada una: el tema en negrita y luego 1-2 frases explicando qué se dijo. No pongas solo títulos.)\n\n' +
+      '✅ Puntos clave y conclusiones\n' +
+      '(Viñetas con decisiones, acuerdos, cifras o ideas importantes. Omite esta sección si no hay.)\n\n' +
+      '📝 Pendientes o preguntas\n' +
+      '(Viñetas con dudas, tareas o cosas por resolver. Omite esta sección si no hay.)\n\n' +
+      'Reglas: no inventes nada que no esté en el texto; sé concreto; si la reunión apenas empieza, resume lo que haya.\n\n' +
+      '--- TRANSCRIPCIÓN ---\n' + text;
     try {
       const r = await fetch('http://127.0.0.1:11434/api/chat', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          model: c.ollamaModel || 'qwen2.5:7b', stream: false, keep_alive: '30s', think: false,
-          messages: [{ role: 'system', content: 'Resumes reuniones, llamadas y videos en español, en viñetas claras y útiles.' }, { role: 'user', content: prompt }],
-          options: { temperature: 0.2, num_ctx: 4096, num_predict: 220, num_thread: parseInt(c.ollamaThreads, 10) || undefined }
+          model: c.ollamaModel || 'qwen2.5:7b', stream: false, keep_alive: '60s', think: false,
+          messages: [{ role: 'system', content: sys }, { role: 'user', content: prompt }],
+          options: { temperature: 0.3, num_ctx: 6144, num_predict: full ? 700 : 380, num_thread: parseInt(c.ollamaThreads, 10) || undefined }
         })
       });
       const j = await r.json();
