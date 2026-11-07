@@ -60,6 +60,7 @@ module.exports = function createTranscribe(ctx) {
   function onLiveLine(line) {
     if (line.startsWith('READY:')) { ctx.send('tr:status', { live: true, msg: '🎙️ Escuchando: ' + line.slice(6) }); ctx.sendFox('Estoy escuchando el audio de tu PC y lo voy transcribiendo 🎧'); }
     else if (line.startsWith('INFO:')) ctx.send('tr:status', { info: line.slice(5) });
+    else if (line.startsWith('PARTIAL:')) { try { const s = JSON.parse(line.slice(8)); ctx.send('tr:live-partial', { t: s.t || '' }); } catch {} }
     else if (line.startsWith('SEG:')) { try { const s = JSON.parse(line.slice(4)); if (s.t) { liveBuf.push(s.t); ctx.send('tr:live-seg', { t: s.t }); } } catch {} }
     else if (line.startsWith('ERR:')) ctx.send('tr:status', { error: line.slice(4) });
   }

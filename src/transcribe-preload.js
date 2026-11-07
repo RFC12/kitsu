@@ -7,6 +7,7 @@ contextBridge.exposeInMainWorld('tr', {
   copy: (text) => ipcRenderer.send('tr:copy', text),
   close: () => ipcRenderer.send('tr:close'),
   onStatus: on('tr:status'),
+  onLivePartial: on('tr:live-partial'),
   onLiveSeg: on('tr:live-seg'),
   onFileSeg: on('tr:file-seg'),
   onFileDone: on('tr:file-done'),

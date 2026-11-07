@@ -72,6 +72,8 @@ const DEFAULTS = {
   lowResource: false,    // ahorro: descarga Ollama en cuanto responde (no pisa juegos/tareas)
   ollamaKeepAlive: '5m', // cuánto deja el modelo cargado tras usarlo (antes 30m)
   ollamaThreads: 0,      // 0 = automático; >0 limita núcleos de CPU que usa Ollama
+  ollamaNumCtx: 0,       // 0 = por defecto; el optimizador lo baja en PC con poca RAM
+  autoResource: true,    // ajustar Ollama/Kitsu automáticamente según la RAM del PC
   whisperModel: 'small', // modelo de transcripción (tiny/base/small/medium/large)
   whisperLang: 'auto',   // idioma de transcripción (auto = detecta solo: ES, EN, etc.)
   whisperPython: '',     // ruta al python del entorno (vacío = autodetectar ~/kitsu-tools)
@@ -854,52 +856,88 @@ function startBridge() {
 function buildMenu() {
   return Menu.buildFromTemplate([
     { label: '💬 Abrir chat de Kitsu', click: showDock },
+    { label: '📝 Transcripción (audios y llamadas en vivo)', click: () => openTranscribe() },
     { label: 'Preguntar sobre lo copiado (Ctrl+Shift+L)', click: () => askKitsu(clipboard.readText()) },
     { type: 'separator' },
-    { label: 'Vigilar descargas y ordenar', type: 'checkbox', checked: config.watch, click: (i) => { config.watch = i.checked; saveConfig(); i.checked ? watcher.start() : watcher.stop(); broadcastConfig(); } },
-    { label: 'Nivel de orden automático', submenu: [
-      { label: 'Suave — no mueve nada solo (recomendado)', type: 'radio', checked: (config.orgMode || 'suave') === 'suave', click: () => setOrgMode('suave') },
-      { label: 'Medio — ordena archivos sueltos por tipo', type: 'radio', checked: config.orgMode === 'medio', click: () => setOrgMode('medio') },
-      { label: 'Agresivo — ordena archivos y agrupa carpetas', type: 'radio', checked: config.orgMode === 'agresivo', click: () => setOrgMode('agresivo') }
+
+    { label: '📁 Organizar y archivos', submenu: [
+      { label: 'Vigilar descargas y ordenar', type: 'checkbox', checked: config.watch, click: (i) => { config.watch = i.checked; saveConfig(); i.checked ? watcher.start() : watcher.stop(); broadcastConfig(); } },
+      { label: 'Nivel de orden automático', submenu: [
+        { label: 'Suave — no mueve nada solo (recomendado)', type: 'radio', checked: (config.orgMode || 'suave') === 'suave', click: () => setOrgMode('suave') },
+        { label: 'Medio — ordena archivos sueltos por tipo', type: 'radio', checked: config.orgMode === 'medio', click: () => setOrgMode('medio') },
+        { label: 'Agresivo — ordena archivos y agrupa carpetas', type: 'radio', checked: config.orgMode === 'agresivo', click: () => setOrgMode('agresivo') }
+      ] },
+      { type: 'separator' },
+      { label: 'Ordenar mis descargas ahora', click: () => watcher.organizeNow() },
+      { label: 'Juntar nombres repetidos (Descargas + Documentos) 🧩', click: () => watcher.organizeFamilies() },
+      { label: 'Ordenar mis Documentos…', click: () => runMaintenance('documents') },
+      { type: 'separator' },
+      { label: 'Escritorio', submenu: [
+        { label: 'Ordenar el Escritorio…', click: () => runMaintenance('desktop') },
+        { label: 'Organización activa (grupos de Kitsu)', type: 'checkbox', checked: !!config.deskGroups, click: (i) => { desktopOrg.setActive(i.checked); broadcastConfig(); } },
+        { label: 'Restaurar escritorio de Windows', click: () => desktopOrg.restoreNativeDesktop() },
+        { label: 'Mover archivos del Escritorio a carpetas…', click: () => runMaintenance('desktop-move') }
+      ] }
     ] },
-    { label: 'Ordenar mis descargas ahora', click: () => watcher.organizeNow() },
-    { label: 'Juntar nombres repetidos (Descargas + Documentos) 🧩', click: () => watcher.organizeFamilies() },
-    { label: '📝 Transcripción (audios y llamadas en vivo)', click: () => openTranscribe() },
-    { label: 'Ordenar mis Documentos…', click: () => runMaintenance('documents') },
-    { label: 'Ordenar el Escritorio…', click: () => runMaintenance('desktop') },
-    { label: '  ↳ Organización activa (grupos de Kitsu)', type: 'checkbox', checked: !!config.deskGroups, click: (i) => { desktopOrg.setActive(i.checked); broadcastConfig(); } },
-    { label: '  ↳ Restaurar escritorio de Windows', click: () => desktopOrg.restoreNativeDesktop() },
-    { label: '  ↳ Mover archivos del Escritorio a carpetas…', click: () => runMaintenance('desktop-move') },
-    { label: 'Diagnóstico del PC', click: () => runMaintenance('diag') },
-    { label: 'Optimizar (RAM + red)', click: () => runMaintenance('optimize') },
-    { label: 'Limpiar temporales…', click: () => runMaintenance('clean') },
-    { label: 'Optimizar automáticamente', type: 'checkbox', checked: config.autoOptimize, click: (i) => { config.autoOptimize = i.checked; saveConfig(); startAutoOptimize(); broadcastConfig(); } },
-    { label: 'Cerrar ventanas de navegador repetidas…', click: () => cleanDupNow() },
-    { label: '  ↳ Hacerlo automáticamente (nunca con audio)', type: 'checkbox', checked: config.autoCloseDup, click: (i) => { config.autoCloseDup = i.checked; saveConfig(); startAutoDup(); broadcastConfig(); } },
-    { label: 'Ayuda anti-adblock en mis navegadores 🛡️', submenu: [
-      { label: 'Activar (abrir navegadores con la ayuda cargada)', click: () => adblock.install() },
-      { label: 'Cargar manualmente (abrir extensiones + copiar carpeta)', click: () => adblock.loadUnpacked() },
-      { label: 'Abrir la carpeta de la extensión', click: () => { shell.openPath(adblock.extDir()); } }
+
+    { label: '🧹 Mantenimiento del PC', submenu: [
+      { label: 'Diagnóstico del PC', click: () => runMaintenance('diag') },
+      { label: 'Optimizar (RAM + red)', click: () => runMaintenance('optimize') },
+      { label: 'Limpiar temporales…', click: () => runMaintenance('clean') },
+      { label: 'Optimizar automáticamente', type: 'checkbox', checked: config.autoOptimize, click: (i) => { config.autoOptimize = i.checked; saveConfig(); startAutoOptimize(); broadcastConfig(); } },
+      { type: 'separator' },
+      { label: 'Cerrar ventanas de navegador repetidas…', click: () => cleanDupNow() },
+      { label: 'Hacerlo automáticamente (nunca con audio)', type: 'checkbox', checked: config.autoCloseDup, click: (i) => { config.autoCloseDup = i.checked; saveConfig(); startAutoDup(); broadcastConfig(); } }
     ] },
+
+    { label: '🧠 Rendimiento y recursos', submenu: [
+      { label: 'Optimizar Ollama según mi RAM (automático) 🤖', type: 'checkbox', checked: config.autoResource !== false, click: (i) => setAutoResource(i.checked) },
+      { label: 'Ajustar ahora a mi RAM', click: () => { try { resources.apply(); } catch {} } },
+      { label: '🪫 Ahorro de recursos (libera la IA al terminar)', type: 'checkbox', checked: !!config.lowResource, click: (i) => setLowResource(i.checked) },
+      { type: 'separator' },
+      { label: gamingActive ? '🎮 Modo gaming ACTIVO (clic para salir)' : '🎮 Entrar en modo gaming', click: () => gamingActive ? exitGaming() : enterGaming() },
+      { label: 'Modo gaming automático', type: 'checkbox', checked: config.gaming, click: (i) => setGamingAuto(i.checked) },
+      { label: config.workMode ? '✅ Modo trabajo (activo)' : '🤓 Activar modo trabajo', click: () => setWorkMode(!config.workMode) }
+    ] },
+
+    { label: '🌐 Navegadores', submenu: [
+      { label: 'Widescreen de video (estirar a los bordes) 🖥️', submenu: [
+        { label: 'Atajo: Alt + W  — estira el video a toda la pantalla', enabled: false },
+        { label: 'Alt + Shift + W — rellena sin deformar (recorta)', enabled: false },
+        { label: 'Doble Esc o Alt+W de nuevo para salir', enabled: false },
+        { type: 'separator' },
+        { label: 'Funciona en YouTube y cualquier reproductor', enabled: false },
+        { label: 'Activar en mis navegadores', click: () => adblock.install() }
+      ] },
+      { label: 'Ayuda anti-adblock 🛡️', submenu: [
+        { label: 'Activar (abrir navegadores con la ayuda cargada)', click: () => adblock.install() },
+        { label: 'Cargar manualmente (abrir extensiones + copiar carpeta)', click: () => adblock.loadUnpacked() },
+        { label: 'Abrir la carpeta de la extensión', click: () => { shell.openPath(adblock.extDir()); } }
+      ] }
+    ] },
+
+    { label: '🎙️ Voz y asistente', submenu: [
+      { label: config.jarvis ? '🎙️ Modo Jarvis (activo)' : '🎙️ Activar Modo Jarvis', type: 'checkbox', checked: !!config.jarvis, click: (i) => setJarvis(i.checked) },
+      { label: 'Leer respuestas en voz alta', type: 'checkbox', checked: config.readAloud, click: (i) => { config.readAloud = i.checked; saveConfig(); broadcastConfig(); } }
+    ] },
+
+    { label: '🦊 Zorrito', submenu: [
+      { label: fox.play ? 'Dejar de jugar' : 'Jugar (perseguir el cursor)', click: () => setPlay(!fox.play) },
+      { label: 'Pasear por el escritorio', type: 'checkbox', checked: config.walk, click: (i) => { config.walk = i.checked; saveConfig(); broadcastConfig(); } },
+      { label: 'Saludarme según la hora', type: 'checkbox', checked: config.greet, click: (i) => { config.greet = i.checked; saveConfig(); broadcastConfig(); } },
+      { label: 'Avisarme si trabajo mucho', type: 'checkbox', checked: config.nudge, click: (i) => { config.nudge = i.checked; saveConfig(); broadcastConfig(); } },
+      { label: 'Comentar según la app (Windows)', type: 'checkbox', checked: config.aware, click: (i) => { config.aware = i.checked; saveConfig(); broadcastConfig(); } },
+      { type: 'separator' },
+      { label: 'Mostrar / ocultar zorrito', click: () => { foxWin.isVisible() ? foxWin.hide() : foxWin.showInactive(); } },
+      { label: 'Traer al centro', click: () => { const a = screen.getPrimaryDisplay().workArea; fox.x = a.x + a.width / 2 - FOX_W / 2; fox.y = a.y + 100; fox.vy = 0; setMode('fall'); } }
+    ] },
+
     { type: 'separator' },
-    { label: gamingActive ? '🎮 Modo gaming ACTIVO (clic para salir)' : '🎮 Entrar en modo gaming', click: () => gamingActive ? exitGaming() : enterGaming() },
-    { label: 'Modo gaming automático', type: 'checkbox', checked: config.gaming, click: (i) => setGamingAuto(i.checked) },
-    { label: '🪫 Ahorro de recursos (libera la IA al terminar)', type: 'checkbox', checked: !!config.lowResource, click: (i) => setLowResource(i.checked) },
-    { label: config.workMode ? '✅ Modo trabajo (activo)' : '🤓 Activar modo trabajo', click: () => setWorkMode(!config.workMode) },
-    { label: fox.play ? 'Dejar de jugar' : 'Jugar (perseguir el cursor)', click: () => setPlay(!fox.play) },
-    { label: 'Pasear por el escritorio', type: 'checkbox', checked: config.walk, click: (i) => { config.walk = i.checked; saveConfig(); broadcastConfig(); } },
-    { label: 'Saludarme según la hora', type: 'checkbox', checked: config.greet, click: (i) => { config.greet = i.checked; saveConfig(); broadcastConfig(); } },
-    { label: 'Avisarme si trabajo mucho', type: 'checkbox', checked: config.nudge, click: (i) => { config.nudge = i.checked; saveConfig(); broadcastConfig(); } },
-    { label: 'Comentar según la app (Windows)', type: 'checkbox', checked: config.aware, click: (i) => { config.aware = i.checked; saveConfig(); broadcastConfig(); } },
-    { label: config.jarvis ? '🎙️ Modo Jarvis (activo)' : '🎙️ Activar Modo Jarvis', type: 'checkbox', checked: !!config.jarvis, click: (i) => setJarvis(i.checked) },
-    { label: 'Leer respuestas en voz alta', type: 'checkbox', checked: config.readAloud, click: (i) => { config.readAloud = i.checked; saveConfig(); broadcastConfig(); } },
-    { label: 'Mostrar / ocultar zorrito', click: () => { foxWin.isVisible() ? foxWin.hide() : foxWin.showInactive(); } },
-    { label: 'Traer al centro', click: () => { const a = screen.getPrimaryDisplay().workArea; fox.x = a.x + a.width / 2 - FOX_W / 2; fox.y = a.y + 100; fox.vy = 0; setMode('fall'); } },
-    { type: 'separator' },
-    { label: 'Buscar actualizaciones de Kitsu 🔄', click: () => updater.check() },
-    { label: 'Actualizar Kitsu automáticamente', type: 'checkbox', checked: config.autoUpdate !== false, click: (i) => { config.autoUpdate = i.checked; saveConfig(); broadcastConfig(); } },
-    { label: 'Kitsu v' + app.getVersion(), enabled: false },
-    { type: 'separator' },
+    { label: 'Actualizaciones 🔄', submenu: [
+      { label: 'Buscar actualizaciones ahora', click: () => updater.check() },
+      { label: 'Actualizar automáticamente', type: 'checkbox', checked: config.autoUpdate !== false, click: (i) => { config.autoUpdate = i.checked; saveConfig(); broadcastConfig(); } },
+      { label: 'Kitsu v' + app.getVersion(), enabled: false }
+    ] },
     { label: 'Salir', click: () => { app.isQuitting = true; app.quit(); } }
   ]);
 }
@@ -1346,6 +1384,20 @@ const brain = require('./features/brain')({
   closeApp: (name) => closeAppConfirmed(name)
 });
 
+// Optimizador dinámico de recursos (ajusta Ollama a la RAM del PC).
+const resources = require('./features/resources')({
+  getConfig: () => config,
+  setConfig: (patch) => { Object.assign(config, patch); saveConfig(); broadcastConfig(); },
+  unloadBrain: () => { try { brain.unload && brain.unload(); } catch {} },
+  isGaming: () => gamingActive,
+  say: (t) => sendFox('fox:say', t)
+});
+function setAutoResource(v) {
+  config.autoResource = !!v; saveConfig(); broadcastConfig();
+  if (v) { resources.start(); resources.apply(); }
+  else { resources.stop(); sendFox('fox:say', 'Dejé de ajustar los recursos solo; mandas tú 🧎'); }
+}
+
 // Diseño profesional de carpetas: icono de color por categoría (vía desktop.ini).
 const FOLDER_ICON = { 'Imágenes': 'imagenes', 'Documentos': 'documentos', 'Web': 'web', 'Audio': 'audio', 'Vídeos': 'videos', 'Comprimidos': 'comprimidos', 'Programas': 'programas', 'Otros': 'otros' };
 function prettyFolders(base, cats) {
@@ -1533,6 +1585,7 @@ app.whenReady().then(() => {
   fetchGeo(); setInterval(fetchGeo, 30 * 60 * 1000);
   if (config.workMode) startSensor();
   if (config.watch) watcher.start();
+  try { resources.start(); } catch {}   // ajusta Ollama a la RAM del PC y vigila la memoria
   if (config.brain) setTimeout(() => brain.warm(), 2000);
   if (config.wake) voice.start();
   startAudioSources();

@@ -63,10 +63,16 @@ module.exports = function createBrain(ctx) {
     if (c.lowResource) return 0;
     return c.ollamaKeepAlive || '5m';   // antes 30m: ahora libera mucho antes
   }
-  // Mezcla num_thread (límite de CPU) si el usuario lo fijó, para no acaparar el PC.
+  // Mezcla num_thread (límite de CPU) y recorta el contexto (num_ctx) según la RAM,
+  // para no acaparar el PC. Lo fija el optimizador dinámico (features/resources.js).
   function opt(o) {
-    const t = parseInt(cfg().ollamaThreads, 10) || 0;
-    return t > 0 ? { ...o, num_thread: t } : o;
+    const c = cfg();
+    const out = { ...o };
+    const t = parseInt(c.ollamaThreads, 10) || 0;
+    if (t > 0) out.num_thread = t;
+    const nc = parseInt(c.ollamaNumCtx, 10) || 0;
+    if (nc > 0 && out.num_ctx) out.num_ctx = Math.min(out.num_ctx, nc);
+    return out;
   }
   // preferencias configurables
   function langLine() {
