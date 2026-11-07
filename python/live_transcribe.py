@@ -30,16 +30,16 @@ from faster_whisper import WhisperModel
 # Uso: python live_transcribe.py [modelo] [idioma|auto] [chunk_seg]
 MODEL  = sys.argv[1] if len(sys.argv) > 1 else "small"
 LANG   = sys.argv[2] if len(sys.argv) > 2 else "auto"
-CHUNK  = float(sys.argv[3]) if len(sys.argv) > 3 else 2.8
-BEAM   = int(sys.argv[4]) if len(sys.argv) > 4 else 2
+CHUNK  = float(sys.argv[3]) if len(sys.argv) > 3 else 3.0
+BEAM   = int(sys.argv[4]) if len(sys.argv) > 4 else 5
 LANG_ARG = None if LANG in ("auto", "", "detect", None) else LANG
 
 SR         = 16000
 BLOCK      = 0.5
 SIL_RMS    = 0.0020
-SIL_HOLD   = 0.4      # seg de silencio para cerrar la frase (rápido)
-MIN_SPEECH = 0.4
-LEAD       = 0.25     # arrastre para no cortar palabras
+SIL_HOLD   = 0.45     # espera una pausa real para cortar en límite de frase (más preciso)
+MIN_SPEECH = 0.5
+LEAD       = 0.35     # arrastre mayor: no corta palabras entre trozos
 REPROBE    = 6.0
 
 def load_model():

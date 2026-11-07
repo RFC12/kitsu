@@ -50,7 +50,7 @@ module.exports = function createTranscribe(ctx) {
     if (!ready()) { ctx.send('tr:status', { error: 'nostt' }); ctx.notify('Kitsu — transcripción', 'Falta instalar el motor. Ejecuta INSTALAR-TRANSCRIPCION.bat una vez.'); return; }
     liveBuf = [];
     ctx.send('tr:status', { live: true, msg: 'Iniciando captura del audio del PC…' });
-    live = spawn(pyExe(), [script('live_transcribe.py'), liveModel(), lang(), '2.8', '2'], { windowsHide: true });
+    live = spawn(pyExe(), [script('live_transcribe.py'), liveModel(), lang(), '3.0', '5'], { windowsHide: true });
     let buf = '';
     live.stdout.on('data', (d) => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { const l = buf.slice(0, i).trim(); buf = buf.slice(i + 1); onLiveLine(l); } });
     live.on('close', () => { live = null; clearInterval(sumTimer); ctx.send('tr:status', { live: false }); });
