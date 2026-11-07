@@ -74,7 +74,8 @@ const DEFAULTS = {
   ollamaThreads: 0,      // 0 = automático; >0 limita núcleos de CPU que usa Ollama
   ollamaNumCtx: 0,       // 0 = por defecto; el optimizador lo baja en PC con poca RAM
   autoResource: true,    // ajustar Ollama/Kitsu automáticamente según la RAM del PC
-  whisperModel: 'small', // modelo de transcripción (tiny/base/small/medium/large)
+  whisperModel: 'small', // modelo de transcripción de ARCHIVOS (tiny/base/small/medium/large)
+  whisperLiveModel: 'base', // modelo para EN VIVO: ligero = fluido, no traba el PC
   whisperLang: 'auto',   // idioma de transcripción (auto = detecta solo: ES, EN, etc.)
   whisperPython: '',     // ruta al python del entorno (vacío = autodetectar ~/kitsu-tools)
   autoUpdate: true,      // buscar e instalar actualizaciones desde GitHub (solo versión instalada)
@@ -1169,6 +1170,8 @@ ipcMain.on('tr:pick-file', async () => {
   });
   if (!r.canceled && r.filePaths[0]) transcribe.transcribeFile(r.filePaths[0]);
 });
+ipcMain.on('tr:drop-file', (_e, p) => { if (p && typeof p === 'string') transcribe.transcribeFile(p); });
+ipcMain.on('tr:clear', () => { try { transcribe.clearLive(); } catch {} });
 
 const tasks = require('./features/tasks')(ctx);
 const maint = require('./features/maint')(ctx);

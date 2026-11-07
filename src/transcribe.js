@@ -64,13 +64,34 @@ window.tr.onLiveSeg((d) => commitSeg(d.t));
 window.tr.onFileSeg((d) => addSeg(d.text, false));
 window.tr.onFileDone((d) => { $('status').textContent = '✓ Transcrito: ' + d.file; });
 window.tr.onSummary((d) => {
+  if (d.cleared || (!d.topics && d.cleared)) { $('summary').innerHTML = '<div class="hint">Aquí verás los temas.</div>'; return; }
   const hint = $('summary').querySelector('.hint'); if (hint) hint.remove();
-  $('summary').textContent = d.topics || '(sin temas aún)';
+  if (d.topics) $('summary').textContent = d.topics;
 });
 
 $('bLive').onclick = () => { if (isLive) window.tr.liveStop(); else window.tr.liveStart(); };
 $('bFile').onclick = () => window.tr.pickFile();
-$('bClear').onclick = () => { transcriptEl.innerHTML = '<div class="hint">Limpio. Listo para transcribir.</div>'; transcriptText = ''; partialEl = null; $('summary').innerHTML = '<div class="hint">Aquí verás los temas.</div>'; };
+$('bClear').onclick = () => { transcriptEl.innerHTML = '<div class="hint">Limpio. Listo para transcribir.</div>'; transcriptText = ''; partialEl = null; $('summary').innerHTML = '<div class="hint">Aquí verás los temas.</div>'; window.tr.clear(); };
 $('bCopyT').onclick = () => window.tr.copy(transcriptText);
 $('bCopyS').onclick = () => window.tr.copy($('summary').textContent || '');
 $('bClose').onclick = () => window.tr.close();
+
+// ---- Arrastrar y soltar un audio/vídeo en cualquier parte del panel ----
+const AV = /\.(ogg|opus|mp3|m4a|wav|aac|flac|wma|mp4|mkv|webm|mov|avi|3gp|amr|ac3|aiff)$/i;
+const drop = document.createElement('div');
+drop.id = 'dropzone';
+drop.textContent = '🎧 Suelta aquí tu audio o vídeo para transcribir';
+document.body.appendChild(drop);
+let dragDepth = 0;
+window.addEventListener('dragenter', (e) => { e.preventDefault(); dragDepth++; drop.classList.add('show'); });
+window.addEventListener('dragover', (e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; });
+window.addEventListener('dragleave', (e) => { e.preventDefault(); if (--dragDepth <= 0) { dragDepth = 0; drop.classList.remove('show'); } });
+window.addEventListener('drop', (e) => {
+  e.preventDefault(); dragDepth = 0; drop.classList.remove('show');
+  const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+  if (!f) return;
+  const p = f.path || (window.tr.pathFor && window.tr.pathFor(f)) || '';
+  if (!p) { setStatus({ error: 'No pude leer la ruta del archivo' }); return; }
+  if (!AV.test(p)) { setStatus({ msg: '⚠️ Eso no parece un audio o vídeo' }); return; }
+  window.tr.dropFile(p);
+});
