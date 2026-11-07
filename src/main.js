@@ -1148,7 +1148,8 @@ const transcribe = require('./features/transcribe')({
   send: (ch, data) => { if (trWin && !trWin.isDestroyed()) trWin.webContents.send(ch, data); },
   notify,
   sendFox: (t) => sendFox('fox:say', t),
-  ensureOllama: () => ensureOllama()
+  ensureOllama: () => ensureOllama(),
+  isGaming: () => gamingActive
 });
 // Ventana de Transcripción (audios + audio en vivo del PC con resumen de temas)
 function openTranscribe() {
@@ -1323,6 +1324,7 @@ function enterGaming() {
   try { voice.stop(); } catch {}
   try { audioOut.stop(); audioMic.stop(); } catch {}
   try { stopSensor(); } catch {}
+  try { transcribe.stopLive(); } catch {}   // corta whisper: no come GPU mientras juegas
   if (musicOn) setMusic(false);
   if (config.brain && brain.unload) brain.unload();
   sendFox('fox:say', '🎮 ¡A jugar! Libero la GPU, aquí sigo contigo.');

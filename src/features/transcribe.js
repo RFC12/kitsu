@@ -77,6 +77,7 @@ module.exports = function createTranscribe(ctx) {
   }
   function doLiveSummary() {
     if (summing) return;                 // no encimar llamadas a la IA
+    if (ctx.isGaming && ctx.isGaming()) return;   // jugando: no gastes GPU en el resumen
     summing = true; lastSumAt = Date.now(); charsSinceSum = 0;
     summarize(liveBuf.join(' ').slice(-9000), (topics, err) => { summing = false; if (topics) ctx.send('tr:summary', { topics }); else if (err) ctx.send('tr:summary', { note: err }); }, false);
   }
