@@ -73,8 +73,9 @@ const DEFAULTS = {
   ollamaKeepAlive: '5m', // cuánto deja el modelo cargado tras usarlo (antes 30m)
   ollamaThreads: 0,      // 0 = automático; >0 limita núcleos de CPU que usa Ollama
   whisperModel: 'small', // modelo de transcripción (tiny/base/small/medium/large)
-  whisperLang: 'es',     // idioma de transcripción
+  whisperLang: 'auto',   // idioma de transcripción (auto = detecta solo: ES, EN, etc.)
   whisperPython: '',     // ruta al python del entorno (vacío = autodetectar ~/kitsu-tools)
+  autoUpdate: true,      // buscar e instalar actualizaciones desde GitHub (solo versión instalada)
   brain: true,           // cerebro local (Ollama): el chat de Kitsu SIEMPRE lo usa
   brainLang: 'es',       // idioma de respuesta: es | en | auto
   brainStyle: 'balanced',// preciso | balanced | creative
@@ -895,6 +896,10 @@ function buildMenu() {
     { label: 'Mostrar / ocultar zorrito', click: () => { foxWin.isVisible() ? foxWin.hide() : foxWin.showInactive(); } },
     { label: 'Traer al centro', click: () => { const a = screen.getPrimaryDisplay().workArea; fox.x = a.x + a.width / 2 - FOX_W / 2; fox.y = a.y + 100; fox.vy = 0; setMode('fall'); } },
     { type: 'separator' },
+    { label: 'Buscar actualizaciones de Kitsu 🔄', click: () => updater.check() },
+    { label: 'Actualizar Kitsu automáticamente', type: 'checkbox', checked: config.autoUpdate !== false, click: (i) => { config.autoUpdate = i.checked; saveConfig(); broadcastConfig(); } },
+    { label: 'Kitsu v' + app.getVersion(), enabled: false },
+    { type: 'separator' },
     { label: 'Salir', click: () => { app.isQuitting = true; app.quit(); } }
   ]);
 }
@@ -1082,6 +1087,13 @@ const ctx = {
   runAction: runTaskAction
 };
 const watcher = require('./features/watcher')(ctx);
+const updater = require('./features/updater')({
+  notify,
+  say: (t) => sendFox('fox:say', t),
+  isDev: () => !app.isPackaged,
+  version: () => app.getVersion(),
+  beforeQuit: () => { app.isQuitting = true; }
+});
 const adblock = require('./features/adblock')({
   extDir: () => (app.isPackaged ? path.join(process.resourcesPath, 'extension') : path.join(__dirname, '..', 'extension')),
   notify,
@@ -1529,6 +1541,11 @@ app.whenReady().then(() => {
   startAutoDup();
   // Recrear los grupos de Kitsu Workspace donde estaban (si el usuario los activó)
   if (config.deskGroups !== false) setTimeout(() => { try { desktopOrg.restore(); } catch {} }, 1500);
+  // Buscar actualizaciones desde GitHub (al arrancar y cada 6 h). Solo en la versión instalada.
+  if (config.autoUpdate !== false) {
+    setTimeout(() => { try { updater.checkSilent(); } catch {} }, 8000);
+    setInterval(() => { if (config.autoUpdate !== false) { try { updater.checkSilent(); } catch {} } }, 6 * 60 * 60 * 1000);
+  }
 });
 
 // Cerrar ventanas de navegador repetidas (manual, con confirmación; nunca con audio sonando).

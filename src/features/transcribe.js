@@ -18,7 +18,7 @@ module.exports = function createTranscribe(ctx) {
   const script = (name) => path.join(ctx.scriptsDir(), name);
   const ready = () => { try { return fs.existsSync(pyExe()) && fs.existsSync(script('transcribe.py')); } catch { return false; } };
   const model = () => ctx.getConfig().whisperModel || 'small';
-  const lang = () => ctx.getConfig().whisperLang || 'es';
+  const lang = () => ctx.getConfig().whisperLang || 'auto';
 
   // ---------- Archivo ----------
   function transcribeFile(file, cb) {
@@ -49,13 +49,13 @@ module.exports = function createTranscribe(ctx) {
     if (!ready()) { ctx.send('tr:status', { error: 'nostt' }); ctx.notify('Kitsu — transcripción', 'Falta instalar el motor. Ejecuta INSTALAR-TRANSCRIPCION.bat una vez.'); return; }
     liveBuf = [];
     ctx.send('tr:status', { live: true, msg: 'Iniciando captura del audio del PC…' });
-    live = spawn(pyExe(), [script('live_transcribe.py'), model(), lang(), '7'], { windowsHide: true });
+    live = spawn(pyExe(), [script('live_transcribe.py'), model(), lang(), '5'], { windowsHide: true });
     let buf = '';
     live.stdout.on('data', (d) => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { const l = buf.slice(0, i).trim(); buf = buf.slice(i + 1); onLiveLine(l); } });
     live.on('close', () => { live = null; clearInterval(sumTimer); ctx.send('tr:status', { live: false }); });
     live.on('error', () => { live = null; ctx.send('tr:status', { error: 'spawn' }); });
     clearInterval(sumTimer);
-    sumTimer = setInterval(() => { if (liveBuf.length) doLiveSummary(); }, 25000);  // resumen dinámico cada 25 s
+    sumTimer = setInterval(() => { if (liveBuf.length) doLiveSummary(); }, 12000);  // resumen dinámico cada 12 s
   }
   function onLiveLine(line) {
     if (line.startsWith('READY:')) { ctx.send('tr:status', { live: true, msg: '🎙️ Escuchando: ' + line.slice(6) }); ctx.sendFox('Estoy escuchando el audio de tu PC y lo voy transcribiendo 🎧'); }
