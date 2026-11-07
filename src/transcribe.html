@@ -30,7 +30,13 @@
     <section class="col">
       <div class="col-h">📋 Temas y resumen <small>(IA local)</small></div>
       <div id="summary" class="summary"><div class="hint">Aquí Kitsu irá mostrando, de forma dinámica, los temas que se están tratando.</div></div>
-      <div class="col-f"><button id="bCopyS" class="ghost mini">📋 Copiar resumen</button></div>
+      <div class="col-f sum-f">
+        <textarea id="pasteBox" placeholder="¿Quieres resumir un texto propio? Pégalo aquí y pulsa Resumir."></textarea>
+        <div class="row">
+          <button id="bSum" class="primary mini">🧠 Resumir</button>
+          <button id="bCopyS" class="ghost mini">📋 Copiar resumen</button>
+        </div>
+      </div>
     </section>
   </main>
 

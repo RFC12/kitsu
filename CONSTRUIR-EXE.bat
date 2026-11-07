@@ -43,8 +43,8 @@ if errorlevel 1 goto error
 
 echo.
 echo   Listo! Tus archivos estan en la carpeta "dist":
-echo     - Kitsu-Portable-4.21.5.exe   (se abre directo, sin instalar)
-echo     - Kitsu-Instalador-4.21.5.exe (instala con acceso directo)
+echo     - Kitsu-Portable-4.21.6.exe   (se abre directo, sin instalar)
+echo     - Kitsu-Instalador-4.21.6.exe (instala con acceso directo)
 start "" "%~dp0dist"
 pause
 exit /b 0

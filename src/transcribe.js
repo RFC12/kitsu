@@ -64,9 +64,9 @@ window.tr.onLiveSeg((d) => commitSeg(d.t));
 window.tr.onFileSeg((d) => addSeg(d.text, false));
 window.tr.onFileDone((d) => { $('status').textContent = '✓ Transcrito: ' + d.file; });
 window.tr.onSummary((d) => {
-  if (d.cleared || (!d.topics && d.cleared)) { $('summary').innerHTML = '<div class="hint">Aquí verás los temas.</div>'; return; }
-  const hint = $('summary').querySelector('.hint'); if (hint) hint.remove();
-  if (d.topics) $('summary').textContent = d.topics;
+  if (d.cleared) { $('summary').innerHTML = '<div class="hint">Aquí verás los temas.</div>'; return; }
+  if (d.topics) { $('summary').textContent = d.topics; return; }
+  if (d.note) { $('summary').innerHTML = '<div class="hint">' + esc(d.note) + '</div>'; }
 });
 
 $('bLive').onclick = () => { if (isLive) window.tr.liveStop(); else window.tr.liveStart(); };
@@ -74,6 +74,7 @@ $('bFile').onclick = () => window.tr.pickFile();
 $('bClear').onclick = () => { transcriptEl.innerHTML = '<div class="hint">Limpio. Listo para transcribir.</div>'; transcriptText = ''; partialEl = null; $('summary').innerHTML = '<div class="hint">Aquí verás los temas.</div>'; window.tr.clear(); };
 $('bCopyT').onclick = () => window.tr.copy(transcriptText);
 $('bCopyS').onclick = () => window.tr.copy($('summary').textContent || '');
+$('bSum').onclick = () => { const t = ($('pasteBox') && $('pasteBox').value || '').trim(); window.tr.summarize(t); };
 $('bClose').onclick = () => window.tr.close();
 
 // ---- Arrastrar y soltar un audio/vídeo en cualquier parte del panel ----

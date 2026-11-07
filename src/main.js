@@ -105,6 +105,9 @@ function loadConfig() {
   } catch { config = { ...DEFAULTS }; }
   // Al actualizar a esta versión: dejar a Kitsu quieto (no pasear) una sola vez.
   if (config.calmV !== 1) { config.walk = false; config.calmV = 1; try { saveConfig(); } catch {} }
+  // Migración: forzar modelo de transcripción en vivo a 'medium' (más preciso) una sola vez,
+  // porque una config vieja pudo quedar fijada en 'small'/'base'. El usuario puede cambiarlo luego.
+  if (config.liveModelV !== 2) { config.whisperLiveModel = 'medium'; config.liveModelV = 2; try { saveConfig(); } catch {} }
 }
 function saveConfig() {
   const out = { ...config };
@@ -1144,7 +1147,8 @@ const transcribe = require('./features/transcribe')({
   scriptsDir: () => (app.isPackaged ? path.join(process.resourcesPath, 'python') : path.join(__dirname, '..', 'python')),
   send: (ch, data) => { if (trWin && !trWin.isDestroyed()) trWin.webContents.send(ch, data); },
   notify,
-  sendFox: (t) => sendFox('fox:say', t)
+  sendFox: (t) => sendFox('fox:say', t),
+  ensureOllama: () => ensureOllama()
 });
 // Ventana de Transcripción (audios + audio en vivo del PC con resumen de temas)
 function openTranscribe() {
@@ -1155,11 +1159,56 @@ function openTranscribe() {
     webPreferences: { preload: path.join(__dirname, 'transcribe-preload.js'), contextIsolation: true, nodeIntegration: false }
   });
   trWin.loadFile(path.join(__dirname, 'transcribe.html'));
-  trWin.once('ready-to-show', () => { trWin.show(); if (!transcribe.ready()) trWin.webContents.send('tr:status', { error: 'nostt' }); });
+  trWin.once('ready-to-show', () => { trWin.show(); ensureOllama(); if (!transcribe.ready()) trWin.webContents.send('tr:status', { error: 'nostt' }); });
   trWin.on('closed', () => { try { transcribe.stopLive(); } catch (e) {} trWin = null; });
 }
-ipcMain.on('tr:live-start', () => transcribe.startLive());
+// ---- Ollama: arrancarlo si está apagado y usar el modelo que SÍ esté instalado ----
+const OLLAMA_URL = 'http://127.0.0.1:11434';
+let ollamaStarting = false;
+function ollamaExe() {
+  const c = [
+    path.join(app.getPath('home'), 'AppData', 'Local', 'Programs', 'Ollama', 'ollama.exe'),
+    path.join(process.env.LOCALAPPDATA || '', 'Programs', 'Ollama', 'ollama.exe'),
+    path.join(process.env.ProgramFiles || 'C:\\Program Files', 'Ollama', 'ollama.exe')
+  ];
+  for (const p of c) { try { if (p && fs.existsSync(p)) return p; } catch (e) {} }
+  return null;
+}
+async function ollamaUp(ms) {
+  try { const r = await fetch(OLLAMA_URL + '/api/tags', { signal: AbortSignal.timeout(ms || 1500) }); return r.ok; } catch (e) { return false; }
+}
+async function ensureOllama() {
+  if (await ollamaUp()) { resolveOllamaModel(); return true; }
+  const exe = ollamaExe();
+  if (!exe || ollamaStarting) return false;
+  ollamaStarting = true;
+  try { require('child_process').spawn(exe, ['serve'], { detached: true, stdio: 'ignore', windowsHide: true }).unref(); } catch (e) {}
+  for (let i = 0; i < 8; i++) { await new Promise((r) => setTimeout(r, 1000)); if (await ollamaUp()) { ollamaStarting = false; resolveOllamaModel(); return true; } }
+  ollamaStarting = false;
+  return false;
+}
+let modelResolved = false;
+async function resolveOllamaModel(force) {
+  if (modelResolved && !force) return;
+  try {
+    const r = await fetch(OLLAMA_URL + '/api/tags', { signal: AbortSignal.timeout(2500) });
+    const j = await r.json();
+    const names = (j.models || []).map((m) => m.name).filter(Boolean);
+    if (!names.length) return;
+    modelResolved = true;
+    if (!names.includes(config.ollamaModel)) {
+      const pick = names.find((n) => /(^|:)(0\.5|1|1\.5|2|3|3\.8|4)b/i.test(n))   // prefiere uno ligero
+                || names.find((n) => /qwen|llama|phi|gemma|mistral/i.test(n))
+                || names[0];
+      config.ollamaModel = pick; saveConfig();
+      try { console.log('[Kitsu] Ollama modelo ->', pick); } catch (e) {}
+    }
+  } catch (e) {}
+}
+
+ipcMain.on('tr:live-start', () => { ensureOllama(); transcribe.startLive(); });
 ipcMain.on('tr:live-stop', () => transcribe.stopLive());
+ipcMain.on('tr:summarize', (_e, text) => transcribe.summarizeText(text));
 ipcMain.on('tr:close', () => { if (trWin && !trWin.isDestroyed()) trWin.close(); });
 ipcMain.on('tr:copy', (_e, text) => { try { clipboard.writeText(text || ''); } catch (e) {} });
 ipcMain.on('tr:pick-file', async () => {
@@ -1589,7 +1638,8 @@ app.whenReady().then(() => {
   if (config.workMode) startSensor();
   if (config.watch) watcher.start();
   try { resources.start(); } catch {}   // ajusta Ollama a la RAM del PC y vigila la memoria
-  if (config.brain) setTimeout(() => brain.warm(), 2000);
+  setTimeout(() => { ensureOllama(); }, 1500);   // enciende Ollama y detecta el modelo instalado
+  if (config.brain) setTimeout(() => brain.warm(), 3500);
   if (config.wake) voice.start();
   startAudioSources();
   if (config.gaming) game.start();

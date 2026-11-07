@@ -7,6 +7,7 @@ contextBridge.exposeInMainWorld('tr', {
   pickFile: () => ipcRenderer.send('tr:pick-file'),
   dropFile: (p) => ipcRenderer.send('tr:drop-file', p),
   clear: () => ipcRenderer.send('tr:clear'),
+  summarize: (text) => ipcRenderer.send('tr:summarize', text || ''),
   copy: (text) => ipcRenderer.send('tr:copy', text),
   close: () => ipcRenderer.send('tr:close'),
   onStatus: on('tr:status'),

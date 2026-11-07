@@ -77,7 +77,14 @@ module.exports = function createTranscribe(ctx) {
   function doLiveSummary() {
     if (summing) return;                 // no encimar llamadas a la IA
     summing = true; lastSumAt = Date.now(); charsSinceSum = 0;
-    summarize(liveBuf.join(' ').slice(-6000), (topics) => { summing = false; if (topics) ctx.send('tr:summary', { topics }); });
+    summarize(liveBuf.join(' ').slice(-6000), (topics, err) => { summing = false; if (topics) ctx.send('tr:summary', { topics }); else if (err) ctx.send('tr:summary', { note: err }); });
+  }
+  // Resumen MANUAL (botón "Resumir ahora" o pegar un texto). Si llega texto, resume ESE texto.
+  function summarizeText(text) {
+    const src = (text && text.trim()) ? text.trim() : liveBuf.join(' ');
+    if (!src || src.replace(/\s/g, '').length < 20) { ctx.send('tr:summary', { note: 'Pega un texto o deja que Kitsu escuche un poco antes de resumir.' }); return; }
+    ctx.send('tr:summary', { note: 'Resumiendo… 🧠' });
+    summarize(src.slice(-8000), (topics, err) => { if (topics) ctx.send('tr:summary', { topics }); else ctx.send('tr:summary', { note: err || 'No obtuve resumen.' }); });
   }
   // Vaciar todo (botón Limpiar): borra lo acumulado para que el resumen NO reaparezca con lo viejo.
   function clearLive() {
@@ -87,22 +94,25 @@ module.exports = function createTranscribe(ctx) {
 
   // ---------- Resumen de temas con Ollama ----------
   async function summarize(text, cb) {
-    if (!text || text.replace(/\s/g, '').length < 20) { cb(''); return; }
+    if (!text || text.replace(/\s/g, '').length < 20) { cb('', ''); return; }
     const c = ctx.getConfig();
+    try { if (ctx.ensureOllama) { const ok = await ctx.ensureOllama(); if (!ok) { cb('', 'No pude conectar con Ollama. Ábrelo (o instálalo) para ver los temas.'); return; } } } catch (e) {}
     const prompt = 'A partir de esta transcripción (puede estar en curso), dame un resumen DINÁMICO y breve de los TEMAS que se están tratando, en viñetas cortas y claras en español. No inventes nada que no esté en el texto.\n\nTRANSCRIPCIÓN:\n' + text;
     try {
       const r = await fetch('http://127.0.0.1:11434/api/chat', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          model: c.ollamaModel || 'qwen3:4b', stream: false, keep_alive: '10s', think: false,
+          model: c.ollamaModel || 'qwen2.5:7b', stream: false, keep_alive: '30s', think: false,
           messages: [{ role: 'system', content: 'Resumes reuniones, llamadas y videos en español, en viñetas claras y útiles.' }, { role: 'user', content: prompt }],
           options: { temperature: 0.2, num_ctx: 4096, num_predict: 220, num_thread: parseInt(c.ollamaThreads, 10) || undefined }
         })
       });
       const j = await r.json();
-      cb(((j && j.message && j.message.content) || '').replace(/<think>[\s\S]*?<\/think>/g, '').trim());
-    } catch { cb(''); }
+      const out = ((j && j.message && j.message.content) || '').replace(/<think>[\s\S]*?<\/think>/g, '').trim();
+      if (out) cb(out, '');
+      else cb('', (j && j.error) ? ('Ollama: ' + String(j.error).slice(0, 120)) : 'El modelo no devolvió resumen.');
+    } catch (e) { cb('', 'No pude generar el resumen (¿Ollama activo?).'); }
   }
 
-  return { transcribeFile, startLive, stopLive, clearLive, isLive: () => !!live, ready };
+  return { transcribeFile, startLive, stopLive, clearLive, summarizeText, isLive: () => !!live, ready };
 };
