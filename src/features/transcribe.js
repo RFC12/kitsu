@@ -18,7 +18,7 @@ module.exports = function createTranscribe(ctx) {
   const script = (name) => path.join(ctx.scriptsDir(), name);
   const ready = () => { try { return fs.existsSync(pyExe()) && fs.existsSync(script('transcribe.py')); } catch { return false; } };
   const model = () => ctx.getConfig().whisperModel || 'small';
-  const liveModel = () => ctx.getConfig().whisperLiveModel || 'small';  // vivo: 'small' preciso, un solo paso = fluido
+  const liveModel = () => ctx.getConfig().whisperLiveModel || 'medium';  // vivo: 'medium' = máxima precisión; un solo paso = fluido
   const lang = () => ctx.getConfig().whisperLang || 'auto';
 
   // ---------- Archivo ----------
