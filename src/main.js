@@ -23,7 +23,7 @@ const BAR_H = 56;
 const SMALL = { w: 430, h: 660 };
 const BIG = { w: 980, h: 780 };
 
-let foxWin = null, dockWin = null, barView = null, tray = null;
+let foxWin = null, dockWin = null, barView = null, tray = null, trWin = null;
 let expanded = false, settingsOpen = false;
 
 // ---------- Configuración ----------
@@ -72,6 +72,9 @@ const DEFAULTS = {
   lowResource: false,    // ahorro: descarga Ollama en cuanto responde (no pisa juegos/tareas)
   ollamaKeepAlive: '5m', // cuánto deja el modelo cargado tras usarlo (antes 30m)
   ollamaThreads: 0,      // 0 = automático; >0 limita núcleos de CPU que usa Ollama
+  whisperModel: 'small', // modelo de transcripción (tiny/base/small/medium/large)
+  whisperLang: 'es',     // idioma de transcripción
+  whisperPython: '',     // ruta al python del entorno (vacío = autodetectar ~/kitsu-tools)
   brain: true,           // cerebro local (Ollama): el chat de Kitsu SIEMPRE lo usa
   brainLang: 'es',       // idioma de respuesta: es | en | auto
   brainStyle: 'balanced',// preciso | balanced | creative
@@ -598,6 +601,9 @@ function runCommand(raw) {
   if (/^(ordena|organiza) (mis |las )?descargas$/i.test(text)) { watcher.organizeNow(); return { done: true }; }
   if (/(junta|agrupa|une).*(repetid|duplicad|mismo nombre|versiones|familias)/i.test(text)) { watcher.organizeFamilies(); return { done: true }; }
   if (/(anti ?adblock|quita.*(adblock|muro|bloqueador)|bypass.*adblock|adblock.*(navegador|bypass|muro)|desactiva.*detector)/i.test(text)) { adblock.install(); return { done: true, say: 'Activando la ayuda anti-adblock en tus navegadores 🛡️' }; }
+  if (/^(transcrib|transcripci[oó]n|abrir? transcrip|panel de transcrip)/i.test(text)) { openTranscribe(); return { done: true, say: 'Abriendo el panel de transcripción 📝' }; }
+  if (/(escucha|transcrib|resume).*(mi pc|la llamada|la reuni[oó]n|el audio|la videollamada|lo que suena|el video|la conversaci[oó]n)/i.test(text)) { openTranscribe(); setTimeout(() => transcribe.startLive(), 600); return { done: true, say: 'Voy a escuchar y transcribir el audio de tu PC 🎧' }; }
+  if (/(detén|deten|para|detener).*(escucha|transcrip|la llamada)/i.test(text)) { transcribe.stopLive(); return { done: true, say: 'Detuve la transcripción en vivo ✋' }; }
   if (/^(ordena|organiza|limpia) (mis |los )?documentos$/i.test(text)) { runMaintenance('documents'); return { done: true }; }
   if (/^(cierra|cerrar|limpia) (las )?(ventanas|pesta[nñ]as) repetidas/i.test(text)) { cleanDupNow(); return { done: true }; }
 
@@ -857,6 +863,7 @@ function buildMenu() {
     ] },
     { label: 'Ordenar mis descargas ahora', click: () => watcher.organizeNow() },
     { label: 'Juntar nombres repetidos (Descargas + Documentos) 🧩', click: () => watcher.organizeFamilies() },
+    { label: '📝 Transcripción (audios y llamadas en vivo)', click: () => openTranscribe() },
     { label: 'Ordenar mis Documentos…', click: () => runMaintenance('documents') },
     { label: 'Ordenar el Escritorio…', click: () => runMaintenance('desktop') },
     { label: '  ↳ Organización activa (grupos de Kitsu)', type: 'checkbox', checked: !!config.deskGroups, click: (i) => { desktopOrg.setActive(i.checked); broadcastConfig(); } },
@@ -1081,6 +1088,38 @@ const adblock = require('./features/adblock')({
   sendFox: (t) => sendFox('fox:say', t),
   copy: (t) => { try { clipboard.writeText(t); } catch (e) {} }
 });
+const transcribe = require('./features/transcribe')({
+  getConfig: () => config,
+  scriptsDir: () => (app.isPackaged ? path.join(process.resourcesPath, 'python') : path.join(__dirname, '..', 'python')),
+  send: (ch, data) => { if (trWin && !trWin.isDestroyed()) trWin.webContents.send(ch, data); },
+  notify,
+  sendFox: (t) => sendFox('fox:say', t)
+});
+// Ventana de Transcripción (audios + audio en vivo del PC con resumen de temas)
+function openTranscribe() {
+  if (trWin && !trWin.isDestroyed()) { if (trWin.isMinimized()) trWin.restore(); trWin.show(); trWin.focus(); return; }
+  trWin = new BrowserWindow({
+    width: 860, height: 620, minWidth: 620, minHeight: 440, frame: false, resizable: true,
+    alwaysOnTop: false, show: false, backgroundColor: '#1c1a17', title: 'Kitsu · Transcripción',
+    webPreferences: { preload: path.join(__dirname, 'transcribe-preload.js'), contextIsolation: true, nodeIntegration: false }
+  });
+  trWin.loadFile(path.join(__dirname, 'transcribe.html'));
+  trWin.once('ready-to-show', () => { trWin.show(); if (!transcribe.ready()) trWin.webContents.send('tr:status', { error: 'nostt' }); });
+  trWin.on('closed', () => { try { transcribe.stopLive(); } catch (e) {} trWin = null; });
+}
+ipcMain.on('tr:live-start', () => transcribe.startLive());
+ipcMain.on('tr:live-stop', () => transcribe.stopLive());
+ipcMain.on('tr:close', () => { if (trWin && !trWin.isDestroyed()) trWin.close(); });
+ipcMain.on('tr:copy', (_e, text) => { try { clipboard.writeText(text || ''); } catch (e) {} });
+ipcMain.on('tr:pick-file', async () => {
+  const r = await dialog.showOpenDialog({
+    title: 'Elige un audio o vídeo para transcribir',
+    filters: [{ name: 'Audio/Vídeo', extensions: ['ogg', 'opus', 'mp3', 'm4a', 'wav', 'aac', 'flac', 'wma', 'mp4', 'mkv', 'webm', 'mov', 'avi'] }, { name: 'Todos', extensions: ['*'] }],
+    properties: ['openFile']
+  });
+  if (!r.canceled && r.filePaths[0]) transcribe.transcribeFile(r.filePaths[0]);
+});
+
 const tasks = require('./features/tasks')(ctx);
 const maint = require('./features/maint')(ctx);
 const docs = require('./features/docs')(ctx);

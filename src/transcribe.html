@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'">
+<title>Kitsu · Transcripción</title>
+<link rel="stylesheet" href="transcribe.css">
+</head>
+<body>
+  <header id="bar">
+    <div class="title"><span class="dot"></span> Kitsu · <b>Transcripción</b></div>
+    <div class="sp"></div>
+    <span id="status" class="status">Listo</span>
+    <button id="bClose" title="Cerrar">✕</button>
+  </header>
+
+  <div id="controls">
+    <button id="bLive" class="primary">🎙️ Escuchar mi PC (en vivo)</button>
+    <button id="bFile" class="ghost">📂 Transcribir un archivo</button>
+    <button id="bClear" class="ghost mini">🧹 Limpiar</button>
+    <span id="engine" class="engine"></span>
+  </div>
+
+  <main id="body">
+    <section class="col">
+      <div class="col-h">📝 Transcripción</div>
+      <div id="transcript" class="transcript"><div class="hint">Pulsa <b>Escuchar mi PC</b> para transcribir en vivo lo que suena (videollamadas, vídeos…), o <b>Transcribir un archivo</b> para un audio (ogg, mp3, m4a, wav, vídeo…).</div></div>
+      <div class="col-f"><button id="bCopyT" class="ghost mini">📋 Copiar transcripción</button></div>
+    </section>
+    <section class="col">
+      <div class="col-h">📋 Temas y resumen <small>(IA local)</small></div>
+      <div id="summary" class="summary"><div class="hint">Aquí Kitsu irá mostrando, de forma dinámica, los temas que se están tratando.</div></div>
+      <div class="col-f"><button id="bCopyS" class="ghost mini">📋 Copiar resumen</button></div>
+    </section>
+  </main>
+
+  <div class="brand">Desarrollado por <b>Roger Florez Camargo</b> ⚜️ · motor local y privado</div>
+  <script src="transcribe.js"></script>
+</body>
+</html>
