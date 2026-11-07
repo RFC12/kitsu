@@ -28,9 +28,10 @@ from faster_whisper import WhisperModel
 #  - corta por pausas (VAD) con tope de CHUNK seg.
 #  - sigue solo el dispositivo que suene; detecta idioma solo y lo fija.
 # Uso: python live_transcribe.py [modelo] [idioma|auto] [chunk_seg]
-MODEL  = sys.argv[1] if len(sys.argv) > 1 else "base"
+MODEL  = sys.argv[1] if len(sys.argv) > 1 else "small"
 LANG   = sys.argv[2] if len(sys.argv) > 2 else "auto"
-CHUNK  = float(sys.argv[3]) if len(sys.argv) > 3 else 2.2
+CHUNK  = float(sys.argv[3]) if len(sys.argv) > 3 else 2.8
+BEAM   = int(sys.argv[4]) if len(sys.argv) > 4 else 2
 LANG_ARG = None if LANG in ("auto", "", "detect", None) else LANG
 
 SR         = 16000
@@ -45,7 +46,7 @@ def load_model():
     for dev, ct in (("cuda", "float16"), ("cpu", "int8")):
         try:
             m = WhisperModel(MODEL, device=dev, compute_type=ct)
-            list(m.transcribe(np.zeros(SR, dtype=np.float32), language=LANG_ARG, beam_size=1)[0])
+            list(m.transcribe(np.zeros(SR, dtype=np.float32), language=LANG_ARG, beam_size=BEAM)[0])
             print("INFO:motor " + dev + " (" + MODEL + ")", flush=True)
             return m
         except Exception as e:
@@ -64,10 +65,21 @@ DETECTED = {"lang": LANG_ARG, "votes": {}}
 def transcribe_text(audio):
     try:
         segs, info = model.transcribe(
-            audio, language=DETECTED["lang"], beam_size=1,
+            audio, language=DETECTED["lang"], beam_size=BEAM,
             vad_filter=True, condition_on_previous_text=False,
+            no_speech_threshold=0.6, log_prob_threshold=-1.0,
             vad_parameters=dict(min_silence_duration_ms=250))
-        out = [s.text.strip() for s in segs if s.text.strip()]
+        out = []
+        for s in segs:
+            t = s.text.strip()
+            if not t:
+                continue
+            # Descarta alucinaciones de silencio / baja confianza.
+            if getattr(s, "no_speech_prob", 0.0) > 0.6:
+                continue
+            if getattr(s, "avg_logprob", 0.0) < -1.0:
+                continue
+            out.append(t)
         return " ".join(out), getattr(info, "language", "")
     except Exception as e:
         print("INFO:err " + str(e)[:80].replace(chr(10), ' '), flush=True)

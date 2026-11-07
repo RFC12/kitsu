@@ -75,7 +75,7 @@ const DEFAULTS = {
   ollamaNumCtx: 0,       // 0 = por defecto; el optimizador lo baja en PC con poca RAM
   autoResource: true,    // ajustar Ollama/Kitsu automáticamente según la RAM del PC
   whisperModel: 'small', // modelo de transcripción de ARCHIVOS (tiny/base/small/medium/large)
-  whisperLiveModel: 'base', // modelo para EN VIVO: ligero = fluido, no traba el PC
+  whisperLiveModel: 'small', // modelo para EN VIVO: 'small' preciso (un solo paso = fluido). 'base' si tu PC es flojo
   whisperLang: 'auto',   // idioma de transcripción (auto = detecta solo: ES, EN, etc.)
   whisperPython: '',     // ruta al python del entorno (vacío = autodetectar ~/kitsu-tools)
   autoUpdate: true,      // buscar e instalar actualizaciones desde GitHub (solo versión instalada)
