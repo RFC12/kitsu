@@ -74,6 +74,7 @@ const DEFAULTS = {
   ollamaThreads: 0,      // 0 = automático; >0 limita núcleos de CPU que usa Ollama
   ollamaNumCtx: 0,       // 0 = por defecto; el optimizador lo baja en PC con poca RAM
   autoResource: true,    // ajustar Ollama/Kitsu automáticamente según la RAM del PC
+  freeOnQuit: true,      // al cerrar Kitsu, liberar la GPU (whisper + modelo de Ollama)
   whisperModel: 'small', // modelo de transcripción de ARCHIVOS (tiny/base/small/medium/large)
   whisperLiveModel: 'medium', // modelo para EN VIVO: 'medium' = máxima precisión (tu GPU lo mueve en ~0.2s). 'small'/'base' si el PC es flojo
   whisperLang: 'auto',   // idioma de transcripción (auto = detecta solo: ES, EN, etc.)
@@ -898,6 +899,7 @@ function buildMenu() {
       { label: 'Optimizar Ollama según mi RAM (automático) 🤖', type: 'checkbox', checked: config.autoResource !== false, click: (i) => setAutoResource(i.checked) },
       { label: 'Ajustar ahora a mi RAM', click: () => { try { resources.apply(); } catch {} } },
       { label: '🪫 Ahorro de recursos (libera la IA al terminar)', type: 'checkbox', checked: !!config.lowResource, click: (i) => setLowResource(i.checked) },
+      { label: '⏻ Al cerrar Kitsu, apagar la IA de la GPU (Ollama + whisper)', type: 'checkbox', checked: config.freeOnQuit !== false, click: (i) => { config.freeOnQuit = i.checked; saveConfig(); broadcastConfig(); } },
       { type: 'separator' },
       { label: gamingActive ? '🎮 Modo gaming ACTIVO (clic para salir)' : '🎮 Entrar en modo gaming', click: () => gamingActive ? exitGaming() : enterGaming() },
       { label: 'Modo gaming automático', type: 'checkbox', checked: config.gaming, click: (i) => setGamingAuto(i.checked) },
@@ -1178,12 +1180,13 @@ function ollamaExe() {
 async function ollamaUp(ms) {
   try { const r = await fetch(OLLAMA_URL + '/api/tags', { signal: AbortSignal.timeout(ms || 1500) }); return r.ok; } catch (e) { return false; }
 }
+let ollamaSpawnedByKitsu = false;
 async function ensureOllama() {
   if (await ollamaUp()) { resolveOllamaModel(); return true; }
   const exe = ollamaExe();
   if (!exe || ollamaStarting) return false;
   ollamaStarting = true;
-  try { require('child_process').spawn(exe, ['serve'], { detached: true, stdio: 'ignore', windowsHide: true }).unref(); } catch (e) {}
+  try { require('child_process').spawn(exe, ['serve'], { detached: true, stdio: 'ignore', windowsHide: true }).unref(); ollamaSpawnedByKitsu = true; } catch (e) {}
   for (let i = 0; i < 8; i++) { await new Promise((r) => setTimeout(r, 1000)); if (await ollamaUp()) { ollamaStarting = false; resolveOllamaModel(); return true; } }
   ollamaStarting = false;
   return false;
@@ -1205,6 +1208,16 @@ async function resolveOllamaModel(force) {
       try { console.log('[Kitsu] Ollama modelo ->', pick); } catch (e) {}
     }
   } catch (e) {}
+}
+
+// Al cerrar Kitsu: liberar la GPU (whisper + modelo de Ollama). Lo pidió el usuario.
+function freeGpuAndEngines() {
+  try { transcribe.stopLive(); } catch (e) {}        // mata el proceso de whisper
+  try { brain.unload && brain.unload(); } catch (e) {} // pide descargar el modelo (best-effort)
+  const { spawnSync } = require('child_process');
+  const kill = (img) => { try { spawnSync('taskkill', ['/IM', img, '/F'], { windowsHide: true, timeout: 4000 }); } catch (e) {} };
+  kill('llama-server.exe');                            // libera YA el modelo de la GPU
+  if (ollamaSpawnedByKitsu) kill('ollama.exe');        // apaga el servidor SOLO si lo arrancó Kitsu
 }
 
 ipcMain.on('tr:live-start', () => { ensureOllama(); transcribe.startLive(); });
@@ -1698,6 +1711,6 @@ function startAutoOptimize() {
   }, mins * 60 * 1000);
 }
 
-app.on('will-quit', () => { globalShortcut.unregisterAll(); stopSensor(); voice.stop(); audioOut.stop(); audioMic.stop(); game.stop(); try { desktopOrg.emergencyRestore(); } catch {} });
+app.on('will-quit', () => { globalShortcut.unregisterAll(); stopSensor(); voice.stop(); audioOut.stop(); audioMic.stop(); game.stop(); if (config.freeOnQuit !== false) { try { freeGpuAndEngines(); } catch (e) {} } try { desktopOrg.emergencyRestore(); } catch {} });
 app.on('window-all-closed', () => { /* sigue vivo en la bandeja */ });
 process.on('uncaughtException', (err) => { try { dialog.showErrorBox('Kitsu tuvo un problemita', String(err && err.stack || err)); } catch {} });
