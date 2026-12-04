@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'">
+<title>Kitsu · Traductor</title>
+<link rel="stylesheet" href="tools.css">
+</head>
+<body>
+  <header id="bar">
+    <div class="title"><span class="dot"></span> Kitsu · <b>Traductor</b></div>
+    <div class="sp"></div>
+    <span id="status" class="status">IA local · sin límites</span>
+    <button id="bClose" title="Cerrar" aria-label="Cerrar">✕</button>
+  </header>
+  <div id="tl-top">
+    <label for="lang">Traducir a</label>
+    <select id="lang"></select>
+    <input id="langOther" type="text" placeholder="Escribe el idioma" hidden size="14" aria-label="Otro idioma">
+    <button id="bFiles" class="primary">📂 Traducir archivos</button>
+    <button id="bShot" class="ghost">🖥️ Capturar pantalla y traducir</button>
+    <button id="bClip" class="ghost">📋 Traducir imagen copiada</button>
+  </div>
+  <main id="tl-body">
+    <section class="col">
+      <div class="col-h">Archivos e imágenes</div>
+      <div id="jobs">
+        <div id="dropHint">Arrastra aquí tus archivos<br><b>Word · Excel · PowerPoint · PDF · PNG · JPG · TXT · SRT</b><br>Recibes el mismo archivo, con el mismo formato, en el idioma elegido.<br>El original no se toca.</div>
+      </div>
+    </section>
+    <section class="col">
+      <div class="col-h">Texto</div>
+      <div class="txt">
+        <textarea id="src" placeholder="Pega o escribe aquí el texto a traducir…" aria-label="Texto original"></textarea>
+        <div class="row"><button id="bText" class="primary mini">Traducir texto</button><span id="tStatus" class="hint"></span><span class="sp"></span><button id="bCopy" class="ghost mini">Copiar traducción</button></div>
+        <textarea id="dst" readonly placeholder="La traducción aparecerá aquí." aria-label="Traducción"></textarea>
+      </div>
+    </section>
+  </main>
+  <div class="brand">Traducción privada en tu PC (Ollama + OCR de Windows) · Desarrollado por <b>Roger Florez Camargo</b> ⚜️</div>
+  <script src="translate.js"></script>
+</body>
+</html>
