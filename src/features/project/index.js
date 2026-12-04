@@ -1,0 +1,365 @@
+// Modo Proyecto de Kitsu: orquesta proyectos, agente, chat de trabajo, modelos, banco de pruebas,
+// GitHub, Claude Code opcional y automatizaciones. 100 % local sobre Ollama; nunca cambia a la nube.
+'use strict';
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { spawn } = require('child_process');
+const { createWorkspace, scrub, which } = require('./workspace');
+const agent = require('./agent');
+const models = require('./models');
+const hw = require('./hw');
+const bench = require('./bench');
+const knowledge = require('./knowledge');
+const createStore = require('./store');
+const { createWeb } = require('./web');
+
+const CHAT_SYS = `Eres Kitsu, un asistente experto que trabaja 100 % en local en el PC del usuario. Ayudas con cualquier tarea: escribir y editar textos (correos, informes, guiones, publicaciones), analizar documentos, datos e imágenes, programar y explicar código, traducir, hacer lluvia de ideas, debatir enfoques y enseñar paso a paso.
+Responde en el idioma del usuario (español por defecto), con estructura clara (títulos, listas, tablas en Markdown y bloques de código cuando ayuden). Sé completo pero sin relleno. Si usas los archivos del proyecto, di de cuál sale la información. Si no sabes algo, dilo.`;
+
+module.exports = function createProject(ctx) {
+  // ctx: dataDir, send(ev), getConfig(), setConfig(patch), isGaming(), ensureOllama(), pickFolder(), pickFiles(), openPath(p), openExternal(u), notify(t,b), say(t), pythonExe()
+  const store = createStore(ctx.dataDir);
+  const benchFile = path.join(store.root, 'banco-de-pruebas.json');
+  const checkFile = path.join(store.root, 'prueba-herramientas.json');
+  const readJson = (f, d) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { return d; } };
+  let toolChecks = readJson(checkFile, {});
+  let hwCache = null, hwAt = 0;
+  let run = null;            // tarea en curso: { abort, ws, projectId, threadId }
+  let benchRun = null, pullRun = null;
+  const pending = new Map(); // confirmaciones pendientes
+  const emit = (ev) => { try { ctx.send(ev); } catch (e) {} };
+  const cfg = () => ctx.getConfig() || {};
+
+  // ---- node para proyectos aunque Node.js no esté instalado: usa el motor de Kitsu ----
+  let nodeShim = '';
+  function ensureNodeShim() {
+    if (nodeShim !== '') return nodeShim || undefined;
+    nodeShim = null;
+    if (!which('node') && process.versions.electron) {
+      try {
+        const dir = path.join(store.root, 'node-shim'); fs.mkdirSync(dir, { recursive: true });
+        if (process.platform === 'win32') fs.writeFileSync(path.join(dir, 'node.cmd'), `@echo off\r\nset ELECTRON_RUN_AS_NODE=1\r\n"${process.execPath}" %*\r\n`);
+        else { fs.writeFileSync(path.join(dir, 'node'), `#!/bin/sh\nELECTRON_RUN_AS_NODE=1 exec "${process.execPath}" "$@"\n`); fs.chmodSync(path.join(dir, 'node'), 0o755); }
+        nodeShim = dir;
+      } catch (e) {}
+    }
+    return nodeShim || undefined;
+  }
+
+  async function hwInfo(force) {
+    if (!force && hwCache && Date.now() - hwAt < 60000) { hwCache.ram.free = os.freemem(); return hwCache; }
+    hwCache = await hw.probe(); hwAt = Date.now(); return hwCache;
+  }
+
+  // ---- Elegir modelo y ajustes según la memoria real ----
+  async function plan(modelName, wanted) {
+    const inst = await models.installed().catch(() => []);
+    const m = inst.find((x) => x.name === modelName);
+    if (!m) throw new Error(inst.length ? `El modelo "${modelName}" no está instalado. Elige uno de: ${inst.map((x) => x.name).join(', ')}` : 'No hay modelos instalados en Ollama. Descarga uno desde la pestaña Modelos.');
+    const info = await hwInfo();
+    const c = cfg();
+    const fit = hw.fit(m.size, info, 8192);
+    let numCtx = c.projCtx && c.projCtx !== 'auto' ? +c.projCtx : hw.recommendCtx(m.size, info, wanted || 16384, m.ctx || 32768);
+    if (c.ollamaNumCtx && c.lowResource) numCtx = Math.min(numCtx, Math.max(2048, +c.ollamaNumCtx));
+    const threads = parseInt(c.ollamaThreads, 10) || 0;
+    const keepAlive = (ctx.isGaming && ctx.isGaming()) ? 0 : c.lowResource ? '2m' : '15m';   // cargado entre pasos de la misma tarea
+    let warn = '';
+    if (fit.where === 'no') {
+      numCtx = 2048;
+      const smaller = inst.filter((x) => x.size < m.size * 0.6).sort((a, b) => b.size - a.size)[0];
+      warn = `Poca memoria libre para ${m.name} (${hw.fmt(fit.need)} necesarios). Reduje el contexto a 2048` + (smaller ? `; te sugiero ${smaller.name}.` : '.');
+    } else if (fit.where === 'cpu') warn = `${m.name} no cabe en la GPU: irá por CPU/RAM (más lento).`;
+    return { model: m, numCtx, numThread: threads || undefined, keepAlive, fit, warn, info };
+  }
+
+  function confirm(req) {
+    if (run && run.unattended) return Promise.resolve(false);
+    return new Promise((resolve) => {
+      const id = 'c' + Date.now() + Math.random().toString(36).slice(2, 6);
+      pending.set(id, resolve);
+      emit({ type: 'confirm', id, ...req });
+    });
+  }
+
+  function workspaceFor(p, extraHooks = {}) {
+    if (!p.folder) throw new Error('Este proyecto no tiene carpeta. Elige una carpeta para usar el agente.');
+    const ws = createWorkspace(p.folder, { confirm, nodeShim: ensureNodeShim(), onEvent: (e) => emit({ ...e, projectId: p.id }), ...extraHooks });
+    if (cfg().projWeb !== false) Object.assign(ws.tools, createWeb({ signal: extraHooks.signal, onEvent: (e) => emit({ ...e, projectId: p.id }) }));
+    return ws;
+  }
+
+  // ---------- Enviar un mensaje (agente o chat) ----------
+  async function send({ projectId, threadId, text, mode = 'agent', attachments = [], model, reviewer, think, web, unattended = false }) {
+    if (run) throw new Error('Ya hay una tarea en marcha. Pulsa Detener o espera a que termine.');
+    const p = store.get(projectId); if (!p) throw new Error('Proyecto no encontrado');
+    const up = await (ctx.ensureOllama ? ctx.ensureOllama() : models.up());
+    if (!up) throw new Error('Ollama no responde en 127.0.0.1:11434. Ábrelo (o instálalo) y vuelve a intentarlo. Kitsu nunca usa la nube.');
+    const c = cfg();
+    const modelName = model || p.model || c.projModel || c.ollamaModel;
+    let t = threadId ? store.thread(projectId, threadId) : null;
+    if (!t) t = store.newThread(projectId, { title: String(text).slice(0, 60) || 'Conversación', mode });
+    if (t.messages.length === 0) t.title = String(text).replace(/\s+/g, ' ').slice(0, 70) || t.title;
+    t.mode = mode;
+    // Adjuntos de este mensaje
+    const att = [];
+    for (const f of attachments || []) { try { att.push(await knowledge.extract(f, { python: ctx.pythonExe && ctx.pythonExe() })); } catch (e) { att.push({ name: path.basename(f), error: e.message }); } }
+    const userMsg = { role: 'user', content: text, mode, at: Date.now(), attachments: att.map((a) => ({ name: a.name, kind: a.kind, error: a.error || '', chars: (a.text || '').length })) };
+    t.messages.push(userMsg); store.saveThread(projectId, t);
+    const abort = new AbortController();
+    run = { abort, projectId, threadId: t.id, unattended, ws: null, model: modelName };
+    emit({ type: 'run-start', projectId, threadId: t.id, mode, model: modelName, title: t.title });
+    (async () => {
+      let result;
+      try {
+        const pl = await plan(modelName, mode === 'agent' ? 16384 : 8192);
+        emit({ type: 'plan', projectId, model: modelName, numCtx: pl.numCtx, fit: pl.fit.label, where: pl.fit.where, warn: pl.warn, client: 'Kitsu Agente', location: 'local · 127.0.0.1:11434' });
+        if (mode === 'agent') result = await runAgent(p, t, text, att, pl, { reviewer: reviewer !== undefined ? reviewer : (p.reviewer || c.projReviewer), think: think !== undefined ? think : !!c.projThink, abort });
+        else result = await runChat(p, t, text, att, pl, { think: think !== undefined ? think : !!c.projThink, web: !!web && c.projWeb !== false, abort });
+      } catch (e) {
+        result = { role: 'assistant', content: 'No pude completar la tarea: ' + (e.message || e), error: true, model: modelName, at: Date.now() };
+        emit({ type: 'error', projectId, text: result.content });
+      }
+      const t2 = store.thread(projectId, t.id) || t;
+      t2.messages.push(result); store.saveThread(projectId, t2);
+      emit({ type: 'run-end', projectId, threadId: t.id, message: result });
+      if (unattended && ctx.notify) ctx.notify('Kitsu · ' + p.name, String(result.content || '').slice(0, 180));
+      run = null;
+    })();
+    return { threadId: t.id };
+  }
+
+  async function runAgent(p, t, text, att, pl, { reviewer, think, abort }) {
+    const ws = workspaceFor(p, { signal: abort.signal });
+    run.ws = ws;
+    // Historial corto: tareas anteriores y sus resúmenes, para poder pedir "ahora haz X" sobre lo mismo.
+    const history = [];
+    for (const m of t.messages.slice(0, -1).slice(-8)) history.push({ role: m.role, content: String(m.report ? (m.report.summary + (m.report.verification ? '\nVerificación: ' + m.report.verification : '')) : m.content).slice(0, 1500) });
+    let task = text;
+    if (p.instructions) task = `Instrucciones del proyecto: ${p.instructions}\n\nTarea: ${text}`;
+    const docs = att.filter((a) => a.text).map((a) => `--- Adjunto: ${a.name} ---\n${a.text.slice(0, 12000)}`);
+    if (docs.length) task += '\n\n' + docs.join('\n\n');
+    const report = await agent.runTask({ ws, task, model: pl.model.name, numCtx: pl.numCtx, numThread: pl.numThread, keepAlive: pl.keepAlive, think, maxSteps: +cfg().projMaxSteps || 40,
+      history, signal: abort.signal, isGaming: () => ctx.isGaming && ctx.isGaming() && !run.ignoreGaming, onEvent: (e) => emit({ ...e, projectId: p.id }) });
+    let rev = null;
+    if (reviewer && reviewer !== pl.model.name && report.status === 'ok' && !abort.signal.aborted) {
+      try {
+        const rinfo = (await models.installed()).find((x) => x.name === reviewer);
+        if (rinfo) {
+          const info = await hwInfo();
+          const both = pl.model.size + rinfo.size;
+          const alternate = cfg().projAlternate === 'on' || (cfg().projAlternate !== 'off' && both * 1.15 > (info.vram || 0) + info.ram.free * 0.6);
+          if (alternate) { emit({ type: 'note', projectId: p.id, text: 'Poca memoria para dos modelos a la vez: descargo ' + pl.model.name + ' y cargo el revisor por turnos.' }); await agent.unloadModel(pl.model.name); }
+          rev = await agent.review({ model: reviewer, task: text, report, numCtx: Math.min(8192, pl.numCtx), keepAlive: alternate ? 0 : '5m', signal: abort.signal, onEvent: (e) => emit({ ...e, projectId: p.id }) });
+          // Si el revisor encuentra un problema real, el autor tiene UNA ronda para corregirlo.
+          if (rev.verdict === 'cambios' && rev.issues.length && !abort.signal.aborted) {
+            emit({ type: 'note', projectId: p.id, text: 'El revisor pidió cambios: el modelo principal los atiende.' });
+            const fix = await agent.runTask({ ws, task: `${task}\n\nUn revisor encontró estos problemas en tu cambio:\n- ${rev.issues.join('\n- ')}\nCorrígelos, vuelve a verificar y termina.`, model: pl.model.name, numCtx: pl.numCtx, numThread: pl.numThread, keepAlive: pl.keepAlive, think, maxSteps: 20, signal: abort.signal, onEvent: (e) => emit({ ...e, projectId: p.id }) });
+            fix.firstPass = { summary: report.summary, verification: report.verification };
+            Object.assign(report, fix, { ms: report.ms + fix.ms, commands: report.commands.concat(fix.commands) });
+          }
+        }
+      } catch (e) { rev = { model: reviewer, verdict: 'error', issues: [], comment: 'El revisor falló: ' + e.message }; }
+    }
+    report.review = rev;
+    report.numCtx = pl.numCtx; report.fit = pl.fit.label;
+    const content = report.summary || (report.status === 'stopped' ? 'Detenido.' : 'Terminé.');
+    return { role: 'assistant', content, report: { ...report, transcript: undefined }, model: pl.model.name, at: Date.now() };
+  }
+
+  async function runChat(p, t, text, att, pl, { think, web, abort }) {
+    const budgetChars = Math.floor(pl.numCtx * 3.2 * 0.55);
+    const kdocs = store.knowledgeDocs(p.id).filter((d) => d.text);
+    const attDocs = att.filter((a) => a.text);
+    // Internet: busca, abre las mejores páginas y las usa como fuentes (la IA sigue siendo local)
+    const webSources = [];
+    if (web) {
+      try {
+        const w = createWeb({ signal: abort.signal, onEvent: (e) => emit({ ...e, projectId: p.id }) });
+        const sr = await w.web_search({ query: text.slice(0, 200), max_results: 6 });
+        const urls = [...sr.text.matchAll(/^\s+(https?:\/\/\S+)$/gm)].map((m) => m[1]).slice(0, 3);
+        attDocs.push({ name: 'Resultados de búsqueda', text: sr.text });
+        for (const u of urls) { try { const pg = await w.fetch_url({ url: u, max_chars: 7000 }); attDocs.push({ name: u, text: pg.text }); webSources.push(u); } catch (e) {} }
+      } catch (e) { emit({ type: 'note', projectId: p.id, text: 'No pude buscar en internet: ' + e.message }); }
+    }
+    const ctxParts = knowledge.select(attDocs.concat(kdocs), text, budgetChars);
+    const sys = [{ role: 'system', content: CHAT_SYS + (p.instructions ? '\n\nInstrucciones del proyecto "' + p.name + '": ' + p.instructions : '') }];
+    if (ctxParts.length) sys.push({ role: 'system', content: 'Información de los archivos del proyecto y adjuntos:\n\n' + ctxParts.map((c) => `### ${c.doc}\n${c.text}`).join('\n\n') });
+    const prev = t.messages.slice(0, -1).slice(-12).map((m) => ({ role: m.role, content: String(m.report ? m.report.summary : m.content).slice(0, 4000) }));
+    const user = { role: 'user', content: text };
+    const images = att.filter((a) => a.image).map((a) => a.image);
+    let note = '';
+    if (images.length) {
+      if (pl.model.vision) user.images = images;
+      else note = `\n\n(Nota de Kitsu: adjuntaste ${images.length} imagen(es), pero ${pl.model.name} no tiene visión. Descarga un modelo con visión, p. ej. qwen2.5vl:7b, para analizarlas.)`;
+    }
+    for (const a of att) if (a.error) note += `\n(No pude leer ${a.name}: ${a.error})`;
+    const body = { model: pl.model.name, messages: [...sys, ...prev, user], keep_alive: pl.keepAlive, options: { temperature: 0.5, num_ctx: pl.numCtx, num_predict: 4096, ...(pl.numThread ? { num_thread: pl.numThread } : {}) } };
+    if (pl.model.thinking) body.think = /gpt-oss/.test(pl.model.name) ? (think ? 'medium' : 'low') : !!think;
+    const t0 = Date.now();
+    emit({ type: 'chat-start', projectId: p.id, model: pl.model.name, sources: [...new Set(ctxParts.map((c) => c.doc))] });
+    const r = await agent.ollamaChat(body, { signal: abort.signal, onDelta: (d) => emit({ type: 'delta', projectId: p.id, text: d }), onThink: (d) => emit({ type: 'think', projectId: p.id, text: d }) });
+    const st = r.stats || {};
+    const content = String(r.content || '').replace(/<think>[\s\S]*?<\/think>/g, '').trim() + note + (webSources.length ? '\n\n**Fuentes web:**\n' + webSources.map((u) => '- ' + u).join('\n') : '');
+    return { role: 'assistant', content: content || '…', thinking: r.thinking || '', model: pl.model.name, at: Date.now(), stats: { ms: Date.now() - t0, tps: st.eval_duration ? st.eval_count / (st.eval_duration / 1e9) : 0, tokens: st.eval_count || 0, numCtx: pl.numCtx, sources: [...new Set(ctxParts.map((c) => c.doc))] } };
+  }
+
+  function stop() {
+    if (run) { try { run.abort.abort(); } catch (e) {} if (run.ws) run.ws.cancel(); for (const [id, r] of pending) { r(false); pending.delete(id); } emit({ type: 'stopping' }); }
+    if (benchRun) { try { benchRun.abort(); } catch (e) {} }
+    return true;
+  }
+
+  // ---------- Modelos ----------
+  async function modelsInfo() {
+    const up = await models.up();
+    if (!up) return { up: false, installed: [], candidates: models.candidates([]), loaded: [], checks: toolChecks, bench: readJson(benchFile, null) };
+    const inst = await models.installed();
+    const info = hwCache;
+    const withFit = (m) => ({ ...m, fit: info ? hw.fit(m.size || m.realSize, info) : null });
+    return { up: true, version: await models.version(), installed: inst.map(withFit), candidates: models.candidates(inst).map((c) => ({ ...c, fit: info ? hw.fit(c.size, info) : null })), loaded: await models.loaded(), checks: toolChecks, bench: readJson(benchFile, null) };
+  }
+  async function toolCheck(name) {
+    const r = await models.toolCheck(name, { keepAlive: (ctx.isGaming && ctx.isGaming()) ? 0 : '5m' });
+    toolChecks[name] = r; try { fs.writeFileSync(checkFile, JSON.stringify(toolChecks, null, 1)); } catch (e) {}
+    return r;
+  }
+  async function pull(name) {
+    if (pullRun) throw new Error('Ya hay una descarga en curso.');
+    const ac = new AbortController(); pullRun = ac;
+    emit({ type: 'pull', name, status: 'iniciando', completed: 0, total: 0 });
+    try { await models.pull(name, (pr) => emit({ type: 'pull', name, ...pr }), ac.signal); emit({ type: 'pull-done', name }); }
+    catch (e) { emit({ type: 'pull-error', name, text: e.message }); }
+    finally { pullRun = null; }
+    return true;
+  }
+  async function runBench(names) {
+    if (benchRun || run) throw new Error('Hay otra tarea en curso.');
+    const inst = await models.installed();
+    const list = inst.filter((m) => (names && names.length ? names.includes(m.name) : true) && !m.embedding);
+    if (!list.length) throw new Error('No hay modelos instalados para probar.');
+    const ac = new AbortController(); benchRun = ac;
+    (async () => {
+      try {
+        const info = await hwInfo(true);
+        emit({ type: 'bench-hw', info });
+        for (const m of list) if (!toolChecks[m.name] && !ac.signal.aborted) { emit({ type: 'bench-check', model: m.name }); await toolCheck(m.name).catch(() => {}); }
+        await bench.run({ models: list.map((m) => ({ name: m.name, size: m.size, ctx: m.ctx })), hwInfo: info, dataFile: benchFile, signal: ac.signal, nodeShim: ensureNodeShim(), numThread: parseInt(cfg().ollamaThreads, 10) || undefined, isGaming: () => ctx.isGaming && ctx.isGaming(), onEvent: emit });
+      } catch (e) { emit({ type: 'bench-error', text: e.message }); }
+      finally { benchRun = null; }
+    })();
+    return true;
+  }
+
+  // ---------- GitHub / Git ----------
+  async function github(projectId, what, arg) {
+    const p = store.get(projectId); if (!p || !p.folder) throw new Error('Proyecto sin carpeta');
+    const ws = createWorkspace(p.folder, { confirm, nodeShim: ensureNodeShim() });
+    const prof = ws.profile();
+    const q = { quiet: true };
+    if (what === 'status') {
+      const st = { git: !!ws.gitExe, gh: !!ws.ghExe, repo: ws.isGit, branch: prof.branch, remote: '', auth: false, user: '', changes: '' };
+      if (ws.isGit) { const r = await ws.git(['remote', 'get-url', 'origin'], q); st.remote = scrub((r.output || '').trim()); const s = await ws.git(['status', '--short'], q); st.changes = (s.output || '').trim(); }
+      if (ws.ghExe) { const r = await ws.gh(['auth', 'status'], q); st.auth = r.exitCode === 0; st.user = ((r.output || '').match(/account\s+(\S+)|as\s+(\S+)/) || [])[1] || ''; st.authText = scrub((r.output || '').split('\n').slice(0, 4).join('\n')); }
+      return st;
+    }
+    if (what === 'issues') { const r = await ws.gh(['issue', 'list', '--limit', '30', '--json', 'number,title,state,labels,url,updatedAt'], q); return r.exitCode === 0 ? JSON.parse(r.output || '[]') : { error: scrub(r.output || r.text) }; }
+    if (what === 'prs') { const r = await ws.gh(['pr', 'list', '--limit', '30', '--json', 'number,title,state,headRefName,url,updatedAt'], q); return r.exitCode === 0 ? JSON.parse(r.output || '[]') : { error: scrub(r.output || r.text) }; }
+    if (what === 'issue') { const r = await ws.gh(['issue', 'view', String(+arg), '--json', 'number,title,body,comments,url'], q); return r.exitCode === 0 ? JSON.parse(r.output) : { error: scrub(r.output || r.text) }; }
+    if (what === 'diff') return (await ws.tools.git_diff({})).diff || '';
+    if (what === 'branch') return ws.tools.git_branch({ name: arg });
+    if (what === 'commit') return ws.tools.git_commit({ message: arg });
+    if (what === 'push') return ws.tools.git_push({});
+    if (what === 'pr') return ws.tools.gh_pr_create(arg || {});
+    if (what === 'login') { openTerminal(p.folder, 'gh auth login', 'GitHub · iniciar sesión'); return true; }
+    throw new Error('Acción desconocida');
+  }
+  function openTerminal(folder, command, title) {
+    if (process.platform === 'win32') spawn('cmd.exe', ['/c', 'start', `"${title}"`, 'cmd.exe', '/k', `cd /d "${folder}" && ${command}`], { detached: true, windowsHide: false, windowsVerbatimArguments: true, stdio: 'ignore' }).unref();
+    else spawn('x-terminal-emulator', ['-e', `bash -lc 'cd "${folder}" && ${command}; exec bash'`], { detached: true, stdio: 'ignore' }).unref();
+  }
+  async function installTool(which_) {
+    const ids = { git: 'Git.Git', gh: 'GitHub.cli', ollama: 'Ollama.Ollama', claude: '' };
+    if (which_ === 'claude') { openTerminal(os.homedir(), 'npm install -g @anthropic-ai/claude-code', 'Instalar Claude Code'); return true; }
+    const id = ids[which_]; if (!id) throw new Error('Herramienta desconocida');
+    const ok = await confirm({ kind: 'install', title: 'Instalar ' + which_, detail: `winget install --id ${id} -e (se abre una ventana; Windows puede pedir permiso)` });
+    if (!ok) return false;
+    openTerminal(os.homedir(), `winget install --id ${id} -e --accept-package-agreements`, 'Instalando ' + which_);
+    return true;
+  }
+
+  // ---------- Claude Code con un modelo local (opcional) ----------
+  function claudeCodeInfo() { return { installed: !!which('claude'), ollama: true }; }
+  async function launchClaudeCode(projectId, model) {
+    const p = store.get(projectId); if (!p || !p.folder) throw new Error('Elige primero la carpeta del proyecto.');
+    if (!which('claude')) throw new Error('Claude Code no está instalado. Puedes instalarlo desde aquí (necesita Node.js) o seguir con Kitsu Agente, que funciona solo.');
+    const label = `Claude Code · ${model} · local`;
+    const env = 'set "ANTHROPIC_BASE_URL=http://127.0.0.1:11434" && set "ANTHROPIC_AUTH_TOKEN=ollama" && set "ANTHROPIC_API_KEY=" && set "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1"';
+    if (process.platform === 'win32') openTerminal(p.folder, `title ${label} && echo ${label} && ${env} && claude --model ${model}`, label);
+    else openTerminal(p.folder, `ANTHROPIC_BASE_URL=http://127.0.0.1:11434 ANTHROPIC_AUTH_TOKEN=ollama ANTHROPIC_API_KEY= claude --model ${model}`, label);
+    return { label, client: 'Claude Code', model, where: 'local · 127.0.0.1:11434' };
+  }
+
+  // ---------- Automatizaciones por proyecto ----------
+  let lastMinute = '';
+  const timer = setInterval(() => {
+    const now = new Date(); const hm = now.toTimeString().slice(0, 5); const key = now.toDateString() + hm;
+    if (key === lastMinute) return; lastMinute = key;
+    for (const p of store.list()) for (const a of p.automations || []) {
+      if (!a.enabled || a.time !== hm) continue;
+      if (a.days && a.days.length && !a.days.includes(now.getDay())) continue;
+      if (a.lastRun && Date.now() - a.lastRun < 60000) continue;
+      if (run) { if (ctx.notify) ctx.notify('Kitsu', 'Automatización "' + a.name + '" pospuesta: hay otra tarea en curso.'); continue; }
+      if (ctx.isGaming && ctx.isGaming()) continue;
+      a.lastRun = Date.now(); store.update(p.id, { automations: p.automations });
+      send({ projectId: p.id, text: a.prompt, mode: a.mode || 'agent', unattended: true }).catch((e) => ctx.notify && ctx.notify('Kitsu', e.message));
+    }
+  }, 20000);
+  if (timer.unref) timer.unref();
+
+  // ---------- Fachada para la ventana (un solo canal IPC) ----------
+  const api = {
+    init: async () => ({ projects: store.list(), settings: settings(), ollama: await models.up(), claude: claudeCodeInfo(), running: run ? { projectId: run.projectId, threadId: run.threadId } : null, platform: process.platform }),
+    projects: () => store.list(),
+    createProject: (o) => store.create(o || {}),
+    updateProject: ({ id, patch }) => store.update(id, patch || {}),
+    deleteProject: ({ id }) => { store.remove(id); return true; },
+    pickFolder: () => ctx.pickFolder(),
+    pickFiles: () => ctx.pickFiles(),
+    profile: ({ id }) => { const p = store.get(id); if (!p || !p.folder) return null; const ws = createWorkspace(p.folder, {}); return { ...ws.profile(), tree: ws.tree(400) }; },
+    threads: ({ id }) => store.threads(id),
+    thread: ({ id, threadId }) => store.thread(id, threadId),
+    newThread: ({ id, mode }) => store.newThread(id, { mode }),
+    deleteThread: ({ id, threadId }) => { store.deleteThread(id, threadId); return true; },
+    send, stop,
+    confirmAnswer: ({ id, ok }) => { const r = pending.get(id); if (r) { pending.delete(id); r(!!ok); } return true; },
+    ignoreGaming: () => { if (run) run.ignoreGaming = true; return true; },
+    models: modelsInfo, toolCheck: ({ name }) => toolCheck(name), pull: ({ name }) => { pull(name); return true; }, cancelPull: () => { if (pullRun) pullRun.abort(); return true; },
+    removeModel: async ({ name }) => { const ok = await confirm({ kind: 'delete', title: 'Borrar modelo de Ollama', detail: name + ' (se puede volver a descargar)' }); return ok ? models.remove(name) : false; },
+    hardware: ({ force } = {}) => hwInfo(!!force),
+    bench: ({ names } = {}) => runBench(names), benchResult: () => readJson(benchFile, null),
+    knowledge: ({ id }) => store.knowledge(id),
+    addKnowledge: async ({ id, paths }) => { const out = []; for (const f of paths || []) { const d = await knowledge.extract(f, { python: ctx.pythonExe && ctx.pythonExe() }); store.addKnowledge(id, d); out.push({ name: d.name, error: d.error || '', chars: (d.text || '').length }); } return out; },
+    removeKnowledge: ({ id, kid }) => { store.removeKnowledge(id, kid); return true; },
+    github: ({ id, what, arg }) => github(id, what, arg),
+    installTool: ({ which: w }) => installTool(w),
+    claudeCode: ({ id, model }) => launchClaudeCode(id, model),
+    openExternal: ({ url }) => { if (/^https?:\/\//i.test(url || '') && ctx.openExternal) ctx.openExternal(url); return true; },
+    openFolder: ({ id }) => { const p = store.get(id); if (p && p.folder) ctx.openPath(p.folder); return true; },
+    openFile: ({ id, file }) => { const p = store.get(id); if (p && p.folder) { const abs = path.resolve(p.folder, file); if (abs.startsWith(path.resolve(p.folder))) ctx.openPath(abs); } return true; },
+    setSettings: (patch) => { const allowed = ['projModel', 'projReviewer', 'projThink', 'projMaxSteps', 'projCtx', 'projAlternate', 'projWeb']; const o = {}; for (const k of allowed) if (k in (patch || {})) o[k] = patch[k]; ctx.setConfig(o); return settings(); },
+    unloadAll: async () => { for (const m of await models.loaded()) await agent.unloadModel(m.name); return true; }
+  };
+  function settings() { const c = cfg(); return { projModel: c.projModel || c.ollamaModel || '', projReviewer: c.projReviewer || '', projThink: !!c.projThink, projMaxSteps: c.projMaxSteps || 40, projCtx: c.projCtx || 'auto', projAlternate: c.projAlternate || 'auto', projWeb: c.projWeb !== false }; }
+
+  async function call(method, args) {
+    const fn = api[method];
+    if (!fn) throw new Error('Método no permitido: ' + method);
+    return fn(args || {});
+  }
+
+  // Modo gaming / cierre: liberar la memoria del modelo del agente
+  async function freeMemory() { try { if (run) await agent.unloadModel(run.model); } catch (e) {} }
+
+  return { call, stop, freeMemory, busy: () => !!run || !!benchRun, store, dispose: () => clearInterval(timer) };
+};

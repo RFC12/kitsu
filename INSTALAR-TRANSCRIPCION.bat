@@ -3,7 +3,7 @@ chcp 65001 >nul
 title Kitsu - Instalar motor de Transcripcion
 echo.
 echo   ============================================================
-echo     Kitsu - Motor de Transcripcion (Whisper, local y privado)
+echo     Kitsu - Motores de Transcripcion y Traduccion (locales)
 echo   ============================================================
 echo.
 echo   Esto instala faster-whisper + captura de audio del PC.
@@ -34,6 +34,9 @@ if errorlevel 1 goto err
 
 echo   [3/3] Aceleracion por GPU NVIDIA (CUDA) - opcional pero recomendado...
 "%VENV%\Scripts\python.exe" -m pip install nvidia-cublas-cu12 nvidia-cudnn-cu12
+
+echo   [+] Traductor de documentos e imagenes (Word, Excel, PowerPoint, PDF, capturas)...
+"%VENV%\Scripts\python.exe" -m pip install lxml PyMuPDF Pillow winsdk
 
 echo.
 echo   [OK] Listo! Abre Kitsu y usa "Transcripcion" desde el menu del zorro.

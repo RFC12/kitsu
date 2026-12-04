@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'">
+<title>Kitsu · Limpieza profunda</title>
+<link rel="stylesheet" href="tron.css">
+</head>
+<body>
+  <header id="bar">
+    <div class="mark" aria-hidden="true"></div>
+    <div class="title">KITSU <span>/</span> LIMPIEZA PROFUNDA</div>
+    <div class="sp"></div>
+    <div id="engine" class="engine">motor: Tron</div>
+    <button id="bClose" title="Cerrar" aria-label="Cerrar">✕</button>
+  </header>
+
+  <main>
+    <aside id="rail" aria-label="Etapas">
+      <div class="rail-h">Etapas</div>
+      <ol id="stages"></ol>
+      <div class="rail-f">Tron es software libre de <b>bmrf</b>.<br>Kitsu lo descarga del sitio oficial y verifica su firma SHA-256.</div>
+    </aside>
+
+    <section id="stage-area">
+      <!-- 1 · instalación -->
+      <div id="vSetup" class="view">
+        <h1>Limpia tu equipo de amenazas, a fondo.</h1>
+        <p class="lead">Tron encadena las herramientas que usaría un técnico: cierra procesos maliciosos, elimina virus, troyanos y adware con tres motores distintos, limpia temporales y repara Windows.</p>
+        <div class="facts">
+          <div><b>431 MB</b><span>descarga única</span></div>
+          <div><b>3 – 10 h</b><span>duración típica</span></div>
+          <div><b>3 motores</b><span>Malwarebytes · AdwCleaner · KVRT</span></div>
+        </div>
+        <div id="dl" class="dl" hidden>
+          <div class="dl-row"><span id="dlMsg">Preparando…</span><span id="dlPct"></span></div>
+          <div class="track"><i id="dlBar"></i></div>
+        </div>
+        <div id="dlErr" class="err" hidden></div>
+        <div class="row">
+          <button id="bInstall" class="cta">Descargar Tron oficial</button>
+          <button id="bCancelDl" class="quiet" hidden>Cancelar</button>
+        </div>
+      </div>
+
+      <!-- 2 · configuración -->
+      <div id="vConfig" class="view" hidden>
+        <h1>Elige cómo limpiar.</h1>
+        <div class="seg" role="radiogroup" aria-label="Perfil">
+          <button role="radio" data-preset="safe" aria-checked="true"><b>Segura</b><span>Desinfecta y repara. No desinstala nada tuyo.</span></button>
+          <button role="radio" data-preset="full" aria-checked="false"><b>Completa</b><span>Todo Tron: también quita bloatware y actualiza.</span></button>
+          <button role="radio" data-preset="dry" aria-checked="false"><b>Simulación</b><span>Recorre las etapas sin cambiar nada.</span></button>
+        </div>
+        <div id="opts" class="opts"></div>
+        <ul class="notes">
+          <li>Reinicia el PC <b>antes</b> de empezar y guarda tu trabajo.</li>
+          <li>No lo canceles a medias. Se crea un punto de restauración al inicio.</li>
+          <li>Tron corre <b>dentro de Kitsu</b>: verás aquí todo lo que hace. Cuando aparezca Malwarebytes, pulsa <b>Scan</b>.</li>
+        </ul>
+        <label class="agree"><input type="checkbox" id="agree"> <span>Entiendo que Tron es una herramienta de terceros que modifica el sistema y que la ejecuto bajo mi responsabilidad.</span></label>
+        <div class="row">
+          <button id="bRun" class="cta" disabled>Iniciar limpieza</button>
+          <code id="flags"></code>
+        </div>
+      </div>
+
+      <!-- 3 · en marcha -->
+      <div id="vRun" class="view" hidden>
+        <div class="now">
+          <div>
+            <div class="eyebrow" id="runEyebrow">EN CURSO</div>
+            <h1 id="runTitle">Arrancando Tron…</h1>
+            <p class="lead" id="runWhat"></p>
+          </div>
+          <div class="clock"><b id="clock">00:00:00</b><span>transcurrido</span></div>
+        </div>
+        <div class="track big"><i id="runBar"></i></div>
+        <pre id="term" aria-live="off"></pre>
+        <div class="row">
+          <button id="bLog" class="quiet">Abrir registro completo</button>
+          <button id="bStop" class="quiet danger">Detener Tron</button>
+          <button id="bAgain" class="cta" hidden>Volver</button>
+        </div>
+      </div>
+    </section>
+  </main>
+  <script src="tron.js"></script>
+</body>
+</html>

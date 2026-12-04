@@ -1,14 +1,15 @@
 {
   "name": "kitsu-zorrito",
   "productName": "Kitsu",
-  "version": "4.21.9",
+  "version": "4.23.0",
   "description": "Kitsu: zorrito kawaii de escritorio con cerebro local (Ollama)",
   "main": "src/main.js",
   "author": "Roger Florez",
   "license": "MIT",
   "scripts": {
     "start": "electron .",
-    "dist": "electron-builder --win portable nsis --x64"
+    "dist": "electron-builder --win portable nsis --x64",
+    "test": "node --test test/*.test.js"
   },
   "build": {
     "appId": "com.rogerflorez.kitsu",
@@ -55,12 +56,16 @@
       {
         "from": "native/kitsu-stt/out",
         "to": "kitsu-stt",
-        "filter": ["**/*"]
+        "filter": [
+          "**/*"
+        ]
       },
       {
         "from": "python",
         "to": "python",
-        "filter": ["**/*"]
+        "filter": [
+          "**/*"
+        ]
       }
     ]
   },

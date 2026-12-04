@@ -7,6 +7,38 @@ const {
 const path = require('path');
 const fs = require('fs');
 const http = require('http');
+
+// Tope de PowerShell en segundo plano. Las funciones de fondo de Kitsu (app activa, modo gaming, disco…)
+// lanzan 'powershell.exe' cada pocos segundos; si el equipo va cargado y tardan más que el intervalo,
+// se amontonaban decenas de procesos y bloqueaban a todo PowerShell del sistema. Ahora: máximo 3 a la vez;
+// si están ocupados, la consulta de fondo se salta. Las acciones que pide el usuario (Reparar, Tron) usan
+// la ruta completa de PowerShell y no pasan por este tope.
+(function gateBackgroundPowerShell() {
+  const cp = require('child_process');
+  const EventEmitter = require('events');
+  const real = cp.execFile;
+  const MAX = 3;
+  let live = 0;
+  cp.execFile = function (file, args, opts, cb) {
+    if (!(typeof file === 'string' && /^powershell(\.exe)?$/i.test(file))) return real.apply(this, arguments);
+    if (typeof args === 'function') { cb = args; args = []; opts = {}; } else if (typeof opts === 'function') { cb = opts; opts = {}; }
+    if (live >= MAX) {
+      const fake = new EventEmitter();
+      fake.pid = 0; fake.kill = () => false;
+      fake.stdout = new EventEmitter(); fake.stderr = new EventEmitter(); fake.stdin = { write() {}, end() {} };
+      const e = new Error('PowerShell ocupado: consulta de fondo omitida'); e.code = 'EBUSY';
+      setImmediate(() => { if (typeof cb === 'function') cb(e, '', ''); });
+      return fake;
+    }
+    live++;
+    let released = false;
+    const release = () => { if (!released) { released = true; live--; } };
+    const child = real.call(this, file, args || [], opts || {}, cb);
+    child.on('exit', release); child.on('error', release);
+    return child;
+  };
+})();
+
 const { execFile } = require('child_process');
 
 // Que Google y ChatGPT vean un Chrome normal (sin "Electron" en el user agent)
@@ -14,7 +46,9 @@ app.userAgentFallback = app.userAgentFallback
   .replace(/\sElectron\/\S+/i, '')
   .replace(/\s(kitsu|kitsu-zorrito)\/\S+/i, '');
 
-if (!app.requestSingleInstanceLock()) app.quit();
+// Prueba de humo del modo Proyecto (KITSU_SMOKE=project): datos aparte, no choca con tu Kitsu abierto.
+if (process.env.KITSU_SMOKE) app.setPath('userData', path.join(require('os').tmpdir(), 'kitsu-smoke'));
+if (!process.env.KITSU_SMOKE && !app.requestSingleInstanceLock()) app.quit();
 
 const ASSETS = path.join(__dirname, '..', 'assets');
 const PORT = 47321;
@@ -23,7 +57,7 @@ const BAR_H = 56;
 const SMALL = { w: 430, h: 660 };
 const BIG = { w: 980, h: 780 };
 
-let foxWin = null, dockWin = null, barView = null, tray = null, trWin = null;
+let foxWin = null, dockWin = null, barView = null, tray = null, trWin = null, rpWin = null, tlWin = null, tronWin = null;
 let expanded = false, settingsOpen = false;
 
 // ---------- Configuración ----------
@@ -74,6 +108,15 @@ const DEFAULTS = {
   ollamaThreads: 0,      // 0 = automático; >0 limita núcleos de CPU que usa Ollama
   ollamaNumCtx: 0,       // 0 = por defecto; el optimizador lo baja en PC con poca RAM
   autoResource: true,    // ajustar Ollama/Kitsu automáticamente según la RAM del PC
+  translateLang: 'Español', // último idioma usado en el traductor
+  // Modo Proyecto (IA de programación local)
+  projModel: '',          // modelo principal del agente ('' = el de Kitsu)
+  projReviewer: '',       // segundo modelo opcional que revisa el diff
+  projThink: false,       // razonar más (más lento)
+  projMaxSteps: 40,       // pasos máximos por tarea
+  projCtx: 'auto',        // contexto: 'auto' según tu memoria, o un número
+  projAlternate: 'auto',  // ejecutar principal y revisor por turnos ('auto' si falta memoria)
+  projWeb: true,          // el agente puede buscar guías y documentación en internet
   freeOnQuit: true,      // al cerrar Kitsu, liberar la GPU (whisper + modelo de Ollama)
   whisperModel: 'small', // modelo de transcripción de ARCHIVOS (tiny/base/small/medium/large)
   whisperLiveModel: 'medium', // modelo para EN VIVO: 'medium' = máxima precisión (tu GPU lo mueve en ~0.2s). 'small'/'base' si el PC es flojo
@@ -609,6 +652,16 @@ function runCommand(raw) {
   if (/^(ordena|organiza) (mis |las )?descargas$/i.test(text)) { watcher.organizeNow(); return { done: true }; }
   if (/(junta|agrupa|une).*(repetid|duplicad|mismo nombre|versiones|familias)/i.test(text)) { watcher.organizeFamilies(); return { done: true }; }
   if (/(anti ?adblock|quita.*(adblock|muro|bloqueador)|bypass.*adblock|adblock.*(navegador|bypass|muro)|desactiva.*detector)/i.test(text)) { adblock.install(); return { done: true, say: 'Activando la ayuda anti-adblock en tus navegadores 🛡️' }; }
+  if (/\btron\b|limpieza profunda|(limpia|limpiar|desinfecta|escanea)\w*.{0,25}(virus|amenazas|malware|troyanos)/i.test(text)) { openTron(); return { done: true, say: 'Abro la limpieza profunda de amenazas 🛡️' }; }
+  if (/(traduc\w*|translate).{0,30}(pantalla|captura|lo que veo)/i.test(text)) { translateScreen(config.translateLang || 'Español'); return { done: true, say: 'Capturo la pantalla y la traduzco 🌐' }; }
+  if (/^(traductor|abr(e|ir) (el )?traductor|traduc(e|ir) (un |unos |mis )?(archivos?|documentos?|pdfs?|im[aá]gen(es)?|fotos?))/i.test(text)) { openTranslate(); return { done: true, say: 'Abriendo el traductor 🌐 Arrastra ahí tus archivos.' }; }
+  if (/^(repara(r)?|arregla(r)?|revisa(r)?|diagn[oó]stic\w*) (mi |el )?(pc|equipo|computador\w*|ordenador)$/i.test(text)) { openRepair(); setTimeout(() => repair.diagnose(), 900); return { done: true, say: 'Reviso tu equipo y te digo qué reparar 🛠️' }; }
+  if (/(repar|arregl|solucion|corrig|no (me )?(sirve|funciona|abre|abren|imprime|suena|carga|conecta|responde|inicia)|se (me )?(traba|cuelga|congela|pega)|dej[oó] de (servir|funcionar)|est[aá] (trabad|colgad|congelad|lent)|aparecen? (ventanas|cmd)|ventanas? (negras?|de cmd))/i.test(text)) {
+    const fx = repair.find(text);
+    if (fx) { openRepair(fx.id); return { done: true, say: 'Tengo un arreglo para eso: ' + fx.title + ' 🛠️' }; }
+  }
+  if (/^(modo (proyecto|desarrollador|programador|dev)|abr(e|ir) (el )?modo (proyecto|desarrollador)|proyectos?|programar|ide)$/i.test(text)) { openProject(); return { done: true, say: 'Abro el modo Proyecto 🧑‍💻 Elige tu carpeta y dime qué hacemos.' }; }
+  if ((m = text.match(/^(proyecto|dev|programador)\s*[:,]\s*(.{4,})$/i))) { openProject(m[2]); return { done: true, say: 'Te lo dejo listo en el modo Proyecto 🧑‍💻' }; }
   if (/^(transcrib|transcripci[oó]n|abrir? transcrip|panel de transcrip)/i.test(text)) { openTranscribe(); return { done: true, say: 'Abriendo el panel de transcripción 📝' }; }
   if (/(escucha|transcrib|resume).*(mi pc|la llamada|la reuni[oó]n|el audio|la videollamada|lo que suena|el video|la conversaci[oó]n)/i.test(text)) { openTranscribe(); setTimeout(() => transcribe.startLive(), 600); return { done: true, say: 'Voy a escuchar y transcribir el audio de tu PC 🎧' }; }
   if (/(detén|deten|para|detener).*(escucha|transcrip|la llamada)/i.test(text)) { transcribe.stopLive(); return { done: true, say: 'Detuve la transcripción en vivo ✋' }; }
@@ -861,7 +914,11 @@ function startBridge() {
 function buildMenu() {
   return Menu.buildFromTemplate([
     { label: '💬 Abrir chat de Kitsu', click: showDock },
+    { label: '🧑‍💻 Modo Proyecto (programar y trabajar con IA local)', click: () => openProject() },
     { label: '📝 Transcripción (audios y llamadas en vivo)', click: () => openTranscribe() },
+    { label: '🌐 Traductor (archivos, PDF, imágenes y capturas)', click: () => openTranslate() },
+    { label: '🛠️ Reparar PC (arreglos automáticos)', click: () => openRepair() },
+    { label: '🛡️ Limpieza profunda de amenazas (Tron)', click: () => openTron() },
     { label: 'Preguntar sobre lo copiado (Ctrl+Shift+L)', click: () => askKitsu(clipboard.readText()) },
     { type: 'separator' },
 
@@ -1153,6 +1210,175 @@ const transcribe = require('./features/transcribe')({
   ensureOllama: () => ensureOllama(),
   isGaming: () => gamingActive
 });
+
+// ================= Herramientas: Reparar PC · Traductor · Limpieza profunda (Tron) =================
+const toolSend = (getWin) => (ch, data) => { const w = getWin(); if (w && !w.isDestroyed()) w.webContents.send(ch, data); };
+const repair = require('./features/repair')({ send: toolSend(() => rpWin), notify, say: (t) => sendFox('fox:say', t) });
+const translate = require('./features/translate')({
+  getConfig: () => config,
+  scriptsDir: () => (app.isPackaged ? path.join(process.resourcesPath, 'python') : path.join(__dirname, '..', 'python')),
+  send: toolSend(() => tlWin), notify, say: (t) => sendFox('fox:say', t),
+  ensureOllama: () => ensureOllama()
+});
+const tron = require('./features/tron')({ send: toolSend(() => tronWin), notify, say: (t) => sendFox('fox:say', t) });
+
+// ================= Modo Proyecto: IA de programación y trabajo 100 % local (Ollama) =================
+let pjWin = null, pjPrefill = '';
+const project = require('./features/project')({
+  dataDir: app.getPath('userData'),
+  send: (ev) => { if (pjWin && !pjWin.isDestroyed()) pjWin.webContents.send('pj:event', ev); },
+  getConfig: () => config,
+  setConfig: (patch) => { Object.assign(config, patch); saveConfig(); },
+  isGaming: () => gamingActive,
+  ensureOllama: () => ensureOllama(),
+  pickFolder: async () => { const r = await dialog.showOpenDialog(pjWin && !pjWin.isDestroyed() ? pjWin : undefined, { title: 'Elige la carpeta del proyecto', properties: ['openDirectory'] }); return r.canceled ? '' : r.filePaths[0]; },
+  pickFiles: async () => { const r = await dialog.showOpenDialog(pjWin && !pjWin.isDestroyed() ? pjWin : undefined, { title: 'Adjuntar archivos', properties: ['openFile', 'multiSelections'] }); return r.canceled ? [] : r.filePaths; },
+  openPath: (p) => shell.openPath(p),
+  openExternal: (u) => shell.openExternal(u),
+  notify, say: (t) => sendFox('fox:say', t),
+  pythonExe: () => (config.whisperPython && fs.existsSync(config.whisperPython)) ? config.whisperPython : path.join(require('os').homedir(), 'kitsu-tools', 'wvenv', 'Scripts', 'python.exe')
+});
+function openProject(task) {
+  pjPrefill = task || '';
+  if (pjWin && !pjWin.isDestroyed()) { focusWin(pjWin); if (pjPrefill) { pjWin.webContents.send('pj:event', { type: 'prefill', text: pjPrefill }); pjPrefill = ''; } return; }
+  pjWin = toolWindow('project.html', 'Kitsu · Modo Proyecto', 1380, 880, '#0c0e13');
+  pjWin.setMinimumSize(980, 620);
+  pjWin.on('closed', () => { pjWin = null; });
+  ensureOllama();
+}
+ipcMain.handle('pj:call', async (_e, req) => {
+  const { method, args } = req || {};
+  try { return { ok: true, data: await project.call(String(method || ''), args) }; }
+  catch (e) { return { ok: false, error: String((e && e.message) || e) }; }
+});
+// Abre el modo Proyecto fuera de la pantalla, comprueba la interfaz y la conexión con Ollama, guarda una captura y sale.
+async function runSmoke() {
+  const out = path.join(require('os').tmpdir(), 'kitsu-smoke');
+  const res = { when: new Date().toISOString(), version: app.getVersion() };
+  fs.mkdirSync(out, { recursive: true });
+  try {
+    res.ollama = await ensureOllama();
+    openProject();
+    pjWin.setPosition(-3000, -3000);
+    await new Promise((r) => setTimeout(r, 9000));
+    res.ui = await pjWin.webContents.executeJavaScript(`({ title: document.title, projects: document.querySelectorAll('.pitem').length, models: [...document.querySelectorAll('#modelSel option')].map(o => o.value), hw: document.querySelector('#hwMini').innerText, ollama: document.querySelector('#ollamaState').className, pill: document.querySelector('#runpillText').innerText, errors: document.querySelector('#toast').hidden ? '' : document.querySelector('#toast').innerText })`);
+    const img = await pjWin.webContents.capturePage();
+    fs.writeFileSync(path.join(out, 'proyecto.png'), img.toPNG());
+    res.ok = true;
+  } catch (e) { res.ok = false; res.error = String(e && e.stack || e); }
+  fs.mkdirSync(out, { recursive: true });
+  fs.writeFileSync(path.join(out, 'resultado.json'), JSON.stringify(res, null, 2));
+  app.exit(res.ok ? 0 : 1);
+}
+ipcMain.on('pj:ready', () => { if (pjPrefill && pjWin && !pjWin.isDestroyed()) { pjWin.webContents.send('pj:event', { type: 'prefill', text: pjPrefill }); pjPrefill = ''; } });
+ipcMain.on('pj:close', () => { if (pjWin && !pjWin.isDestroyed()) pjWin.close(); });
+ipcMain.on('pj:minimize', () => { if (pjWin && !pjWin.isDestroyed()) pjWin.minimize(); });
+ipcMain.on('pj:maximize', () => { if (pjWin && !pjWin.isDestroyed()) { if (pjWin.isMaximized()) pjWin.unmaximize(); else pjWin.maximize(); } });
+
+function toolWindow(file, title, w, h, bg) {
+  const win = new BrowserWindow({
+    width: w, height: h, minWidth: 640, minHeight: 460, frame: false, resizable: true, show: false,
+    backgroundColor: bg || '#1c1a17', title,
+    webPreferences: { preload: path.join(__dirname, 'tools-preload.js'), contextIsolation: true, nodeIntegration: false }
+  });
+  win.loadFile(path.join(__dirname, file));
+  win.once('ready-to-show', () => win.show());
+  return win;
+}
+const focusWin = (w) => { if (w.isMinimized()) w.restore(); w.show(); w.focus(); };
+
+let rpPending = '';
+function openRepair(fixId) {
+  rpPending = fixId || '';
+  if (rpWin && !rpWin.isDestroyed()) { focusWin(rpWin); if (rpPending) { rpWin.webContents.send('rp:preselect', rpPending); rpPending = ''; } return; }
+  rpWin = toolWindow('repair.html', 'Kitsu · Reparar PC', 900, 640);
+  rpWin.on('closed', () => { rpWin = null; });
+}
+function openTranslate() {
+  if (tlWin && !tlWin.isDestroyed()) { focusWin(tlWin); return; }
+  tlWin = toolWindow('translate.html', 'Kitsu · Traductor', 920, 640);
+  tlWin.once('ready-to-show', () => { ensureOllama(); });
+  tlWin.on('closed', () => { tlWin = null; });
+}
+function openTron() {
+  if (tronWin && !tronWin.isDestroyed()) { focusWin(tronWin); return; }
+  tronWin = toolWindow('tron.html', 'Kitsu · Limpieza profunda', 1000, 760, '#070b12');
+  tronWin.on('closed', () => { tronWin = null; });
+}
+
+ipcMain.handle('rp:list', () => repair.list());
+ipcMain.on('rp:ready', () => { if (rpPending && rpWin && !rpWin.isDestroyed()) { rpWin.webContents.send('rp:preselect', rpPending); rpPending = ''; } });
+ipcMain.on('rp:run', (_e, id) => repair.run(String(id || '')));
+ipcMain.on('rp:diagnose', () => repair.diagnose());
+ipcMain.on('rp:open-tron', () => openTron());
+ipcMain.on('rp:close', () => { if (rpWin && !rpWin.isDestroyed()) rpWin.close(); });
+
+// Captura la pantalla donde está el cursor (ocultando a Kitsu para que no salga en la foto).
+async function captureScreenPng() {
+  const { desktopCapturer } = require('electron');
+  const d = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+  const size = { width: Math.round(d.size.width * d.scaleFactor), height: Math.round(d.size.height * d.scaleFactor) };
+  const foxShown = foxWin && !foxWin.isDestroyed() && foxWin.isVisible();
+  const tlShown = tlWin && !tlWin.isDestroyed() && tlWin.isVisible();
+  if (foxShown) foxWin.hide();
+  if (tlShown) tlWin.hide();
+  await new Promise((r) => setTimeout(r, 380));
+  try {
+    const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: size });
+    const src = sources.find((x) => String(x.display_id) === String(d.id)) || sources[0];
+    return src ? src.thumbnail.toPNG() : null;
+  } finally {
+    if (foxShown) foxWin.showInactive();
+    if (tlShown) tlWin.show();
+  }
+}
+async function translateScreen(lang) {
+  openTranslate();
+  try {
+    const png = await captureScreenPng();
+    if (!png || png.length < 2000) { toolSend(() => tlWin)('tl:note', 'No pude capturar la pantalla'); return; }
+    translate.addImage(png, lang || config.translateLang || 'Español', 'captura');
+  } catch (e) { toolSend(() => tlWin)('tl:note', 'No pude capturar la pantalla'); }
+}
+function translateClipboard(lang) {
+  const img = clipboard.readImage();
+  if (!img || img.isEmpty()) { toolSend(() => tlWin)('tl:note', 'No hay ninguna imagen copiada. Usa Win + Shift + S y vuelve a pulsar.'); return; }
+  translate.addImage(img.toPNG(), lang, 'portapapeles', (out) => { try { clipboard.writeImage(nativeImage.createFromPath(out)); toolSend(() => tlWin)('tl:note', 'Imagen traducida copiada al portapapeles'); } catch (e) {} });
+}
+const rememberLang = (l) => { if (l && config.translateLang !== l) { config.translateLang = String(l).slice(0, 40); saveConfig(); } };
+
+ipcMain.handle('tl:langs', () => translate.langs());
+ipcMain.on('tl:add', (_e, d) => { if (!d || !Array.isArray(d.files)) return; rememberLang(d.lang); d.files.slice(0, 200).forEach((f) => { if (typeof f === 'string') translate.add(f, d.lang); }); });
+ipcMain.on('tl:pick', async (_e, lang) => {
+  const r = await dialog.showOpenDialog(tlWin || undefined, {
+    title: 'Elige los archivos a traducir', properties: ['openFile', 'multiSelections'],
+    filters: [{ name: 'Documentos e imágenes', extensions: ['docx', 'docm', 'pptx', 'pptm', 'xlsx', 'xlsm', 'pdf', 'png', 'jpg', 'jpeg', 'webp', 'bmp', 'tif', 'tiff', 'gif', 'txt', 'md', 'srt', 'vtt'] }, { name: 'Todos', extensions: ['*'] }]
+  });
+  if (r.canceled) return;
+  rememberLang(lang);
+  r.filePaths.forEach((f) => translate.add(f, lang));
+});
+ipcMain.on('tl:screenshot', (_e, lang) => { rememberLang(lang); translateScreen(lang); });
+ipcMain.on('tl:clipboard', (_e, lang) => { rememberLang(lang); translateClipboard(lang); });
+ipcMain.on('tl:text', (_e, d) => { if (d && d.text) { rememberLang(d.lang); translate.text(String(d.text).slice(0, 200000), d.lang); } });
+ipcMain.on('tl:cancel', (_e, id) => translate.cancel(Number(id)));
+ipcMain.on('tl:open', (_e, f) => { if (typeof f === 'string' && fs.existsSync(f)) shell.openPath(f); });
+ipcMain.on('tl:reveal', (_e, f) => { if (typeof f === 'string' && fs.existsSync(f)) shell.showItemInFolder(f); });
+ipcMain.on('tl:copy', (_e, t) => { try { clipboard.writeText(String(t || '')); } catch (e) {} });
+ipcMain.on('tl:copy-image', (_e, f) => { try { if (typeof f === 'string' && fs.existsSync(f)) clipboard.writeImage(nativeImage.createFromPath(f)); } catch (e) {} });
+ipcMain.on('tl:close', () => { if (tlWin && !tlWin.isDestroyed()) tlWin.close(); });
+
+ipcMain.handle('tron:status', () => tron.status());
+ipcMain.handle('tron:flags', (_e, o) => tron.flagsFor(o || {}));
+ipcMain.on('tron:install', () => tron.install());
+ipcMain.on('tron:cancel-install', () => tron.cancelInstall());
+ipcMain.on('tron:run', (_e, o) => { try { freeGpuAndEngines(); } catch (e) {} tron.run(o || {}); });
+ipcMain.on('tron:detach', () => tron.stopWatching());
+ipcMain.on('tron:stop', () => tron.stop());
+ipcMain.on('tron:reattach', () => tron.reattach());
+ipcMain.on('tron:open-log', () => { const f = tron.logFile(); if (fs.existsSync(f)) shell.openPath(f); else shell.openPath(path.dirname(path.dirname(f))); });
+ipcMain.on('tron:close', () => { if (tronWin && !tronWin.isDestroyed()) tronWin.close(); });
+
 // Ventana de Transcripción (audios + audio en vivo del PC con resumen de temas)
 function openTranscribe() {
   if (trWin && !trWin.isDestroyed()) { if (trWin.isMinimized()) trWin.restore(); trWin.show(); trWin.focus(); return; }
@@ -1213,6 +1439,7 @@ async function resolveOllamaModel(force) {
 // Al cerrar Kitsu: liberar la GPU (whisper + modelo de Ollama). Lo pidió el usuario.
 function freeGpuAndEngines() {
   try { transcribe.stopLive(); } catch (e) {}        // mata el proceso de whisper
+  try { project.stop(); project.freeMemory(); } catch (e) {}   // detiene el agente y sus comandos
   try { brain.unload && brain.unload(); } catch (e) {} // pide descargar el modelo (best-effort)
   const { spawnSync } = require('child_process');
   const kill = (img) => { try { spawnSync('taskkill', ['/IM', img, '/F'], { windowsHide: true, timeout: 4000 }); } catch (e) {} };
@@ -1338,6 +1565,7 @@ function enterGaming() {
   try { audioOut.stop(); audioMic.stop(); } catch {}
   try { stopSensor(); } catch {}
   try { transcribe.stopLive(); } catch {}   // corta whisper: no come GPU mientras juegas
+  try { project.freeMemory(); } catch {}    // el agente se pausa y suelta su modelo de la GPU
   if (musicOn) setMusic(false);
   if (config.brain && brain.unload) brain.unload();
   sendFox('fox:say', '🎮 ¡A jugar! Libero la GPU, aquí sigo contigo.');
@@ -1628,6 +1856,7 @@ app.on('second-instance', showDock);
 
 app.whenReady().then(() => {
   loadConfig();
+  if (process.env.KITSU_SMOKE) { runSmoke(); return; }
   if (process.platform === 'win32') app.setAppUserModelId('com.rogerflorez.kitsu');
   // Permitir micrófono (para comandos hablados) en nuestras propias ventanas
   const { session } = require('electron');
@@ -1711,6 +1940,6 @@ function startAutoOptimize() {
   }, mins * 60 * 1000);
 }
 
-app.on('will-quit', () => { globalShortcut.unregisterAll(); stopSensor(); voice.stop(); audioOut.stop(); audioMic.stop(); game.stop(); if (config.freeOnQuit !== false) { try { freeGpuAndEngines(); } catch (e) {} } try { desktopOrg.emergencyRestore(); } catch {} });
+app.on('will-quit', () => { globalShortcut.unregisterAll(); stopSensor(); voice.stop(); audioOut.stop(); audioMic.stop(); game.stop(); if (config.freeOnQuit !== false) { try { translate.cancelAll(); } catch (e) {} try { freeGpuAndEngines(); } catch (e) {} } try { desktopOrg.emergencyRestore(); } catch {} });
 app.on('window-all-closed', () => { /* sigue vivo en la bandeja */ });
 process.on('uncaughtException', (err) => { try { dialog.showErrorBox('Kitsu tuvo un problemita', String(err && err.stack || err)); } catch {} });
