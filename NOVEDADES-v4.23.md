@@ -37,3 +37,6 @@ Revisé [Freebuff](https://github.com/CodebuffAI/freebuff) (Apache-2.0). El SDK 
 ## v4.24.1
 - Enlaces de descarga permanentes (`releases/latest/download/Kitsu-Instalador.exe`) y sumas SHA-256 en cada release.
 - Sección «Descargar e instalar» en el README (instalar, actualizar, reinstalar desde cero y compilar desde el código).
+
+## v4.24.2
+- **Detección dinámica de componentes**: Kitsu relee el PATH de Windows y las carpetas de instalación conocidas, así que reconoce al momento Git, GitHub CLI, Node.js, Python, Claude Code u Ollama recién instalados, sin reiniciar. El asistente se revisa solo cada 5 segundos (y al volver a la ventana) y marca en verde lo que se acaba de instalar.

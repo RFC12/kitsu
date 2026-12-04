@@ -8,6 +8,7 @@ const path = require('path');
 const { execFile, spawn } = require('child_process');
 const hw = require('./project/hw');
 const models = require('./project/models');
+const { refreshPath } = require('./envpath');
 
 const GB = 1024 ** 3;
 const run = (file, args, ms = 15000) => new Promise((res) => {
@@ -65,10 +66,20 @@ module.exports = function createSetup(ctx) {
     return { name: 'qwen2.5:1.5b', size: 1 * GB, why: 'Tu equipo tiene poca memoria: un modelo pequeño irá fluido.' };
   }
 
-  async function check() {
-    emit({ type: 'progress', text: 'Midiendo procesador, memoria y GPU…' });
-    const [h, dk] = await Promise.all([hw.probe(), disks()]);
-    emit({ type: 'progress', text: 'Buscando componentes instalados…' });
+  let hwCache = null, hwAt = 0;
+  // quick: revisión ligera y silenciosa (la usa el asistente cada pocos segundos) que reutiliza
+  // las medidas de hardware recientes y solo vuelve a buscar los componentes.
+  async function check(opts = {}) {
+    const quick = !!opts.quick && hwCache && Date.now() - hwAt < 120000;
+    refreshPath();   // ve al instante lo que se acaba de instalar, sin reiniciar Kitsu
+    let h, dk;
+    if (quick) { [h, dk] = hwCache; h.ram.free = os.freemem(); }
+    else {
+      emit({ type: 'progress', text: 'Midiendo procesador, memoria y GPU…' });
+      [h, dk] = await Promise.all([hw.probe(), disks()]);
+      hwCache = [h, dk]; hwAt = Date.now();
+      emit({ type: 'progress', text: 'Buscando componentes instalados…' });
+    }
     const isWin = process.platform === 'win32';
     const exeDir = path.dirname(process.execPath);
     const kitsu = {
@@ -82,7 +93,7 @@ module.exports = function createSetup(ctx) {
     // --- Ollama ---
     const ollamaExe = ctx.ollamaExe() || await where('ollama');
     let ollamaUp = await models.up();
-    if (!ollamaUp && ollamaExe) { emit({ type: 'progress', text: 'Encendiendo Ollama…' }); ollamaUp = await ctx.ensureOllama(); }
+    if (!ollamaUp && ollamaExe && !quick) { emit({ type: 'progress', text: 'Encendiendo Ollama…' }); ollamaUp = await ctx.ensureOllama(); }
     const inst = ollamaUp ? await models.installed().catch(() => []) : [];
     const ver = ollamaUp ? await models.version() : '';
     const rec = recommendModel(h);
@@ -131,7 +142,7 @@ module.exports = function createSetup(ctx) {
     ];
     const missingRequired = C.filter((c) => c.required && !c.ok).length;
     const res = { kitsu, hw: h, disks: dk, components: C, requirements: reqs, recommended: rec, ready: missingRequired === 0, when: new Date().toISOString() };
-    emit({ type: 'result', data: res });
+    if (!quick) emit({ type: 'result', data: res });
     return res;
   }
 

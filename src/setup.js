@@ -64,6 +64,27 @@ $('#fixAll').addEventListener('click', async () => {
   for (const id of order) { const c = R.components.find((x) => x.id === id); if (c && !c.ok && c.action && !c.optional) await doInstall(id); }
   $('#fixAll').disabled = false;
 });
+// ---- Detección dinámica: mientras el asistente está abierto, revisa en silencio cada pocos segundos ----
+const sig = (r) => r.components.map((c) => c.id + ':' + (c.ok ? 1 : 0) + (c.running ? 'r' : '')).join(',');
+let polling = false;
+async function quickCheck() {
+  if (polling || !R || busy.size || document.hidden) return;
+  polling = true;
+  try {
+    const r = await call('check', { quick: true });
+    const before = new Map(R.components.map((c) => [c.id, c.ok]));
+    if (sig(r) !== sig(R)) {
+      const nuevos = r.components.filter((c) => c.ok && before.get(c.id) === false).map((c) => c.name);
+      render(r);
+      if (nuevos.length) { toast('✔ Detectado: ' + nuevos.join(', ')); nuevos.forEach((n) => { const c = r.components.find((x) => x.name === n); const el = c && document.getElementById('c-' + c.id); if (el) { el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1600); } }); }
+    }
+  } catch (e) {}
+  polling = false;
+}
+setInterval(quickCheck, 5000);
+window.addEventListener('focus', quickCheck);
+document.addEventListener('visibilitychange', quickCheck);
+
 async function recheck() { $('#hero').className = 'hero'; $('#heroIcon').textContent = '🔎'; $('#heroTitle').textContent = 'Revisando tu equipo…'; try { render(await call('check')); } catch (e) { toast(e.message, true); } }
 $('#recheck').addEventListener('click', recheck);
 K.on('su:event', (ev) => {

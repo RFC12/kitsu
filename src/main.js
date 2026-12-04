@@ -1257,7 +1257,7 @@ function openSetup() {
 ipcMain.handle('su:call', async (_e, req) => {
   const { method, args } = req || {};
   try {
-    if (method === 'check') return { ok: true, data: await setup.check() };
+    if (method === 'check') return { ok: true, data: await setup.check(args || {}) };
     if (method === 'install') return { ok: true, data: await setup.install(String((args || {}).id || ''), args || {}) };
     if (method === 'markSeen') return { ok: true, data: setup.markSeen() };
     throw new Error('Método no permitido');

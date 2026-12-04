@@ -106,6 +106,7 @@ function globToRe(glob) {
 }
 
 function createWorkspace(rootDir, hooks = {}) {
+  try { require('../envpath').refreshPath(); } catch (e) {}   // detecta Git/gh/Node recién instalados
   // hooks: confirm({title, detail, kind}) -> Promise<bool>, onEvent(ev), env (extra), nodeShim (dir)
   const root = path.resolve(rootDir);
   if (!fs.existsSync(root) || !fs.statSync(root).isDirectory()) throw new Error('La carpeta no existe: ' + root);

@@ -46,3 +46,5 @@ button.sm { padding: 4px 10px; font-size: 12px; }
 .toast { position: fixed; bottom: 70px; left: 50%; transform: translateX(-50%); background: #1c2230; border: 1px solid #2f3646; padding: 9px 16px; border-radius: 10px; font-size: 13px; } .toast.bad { border-color: rgba(255, 93, 108, .6); }
 .okc { color: var(--ok); } .badc { color: var(--bad); } .warnc { color: var(--warn); }
 @media (max-width: 900px) { .cols { grid-template-columns: 1fr; } .hero { grid-template-columns: 70px 1fr; } .kv { grid-column: 1 / -1; } }
+.comp.flash { animation: flash 1.6s ease; } @keyframes flash { 0% { box-shadow: 0 0 0 0 rgba(60,207,145,.0); border-color: var(--ok); } 30% { box-shadow: 0 0 0 6px rgba(60,207,145,.25); border-color: var(--ok); } 100% { box-shadow: 0 0 0 0 rgba(60,207,145,0); } }
+.live { font-size: 11.5px; color: var(--dim); display: flex; align-items: center; gap: 6px; } .live i { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); animation: blink 1.6s infinite; } @keyframes blink { 50% { opacity: .3; } }
