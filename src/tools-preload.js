@@ -1,6 +1,6 @@
 // Puente común para las ventanas de herramientas (Reparar PC, Traductor, Tron).
 const { contextBridge, ipcRenderer, webUtils } = require('electron');
-const OK = /^(rp|tl|tron|pj|su):[a-z-]+$/;
+const OK = /^(rp|tl|tron|pj|su|ln):[a-z-]+$/;
 contextBridge.exposeInMainWorld('kitsu', {
   send: (ch, data) => { if (OK.test(ch)) ipcRenderer.send(ch, data); },
   invoke: (ch, data) => (OK.test(ch) ? ipcRenderer.invoke(ch, data) : Promise.reject(new Error('canal no permitido'))),

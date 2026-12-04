@@ -913,8 +913,9 @@ function startBridge() {
 }
 
 // ---------- Bandeja ----------
-function buildMenu() {
-  return Menu.buildFromTemplate([
+function buildMenu() { return Menu.buildFromTemplate(menuTemplate()); }
+function menuTemplate() {
+  return ([
     { label: '💬 Abrir chat de Kitsu', click: showDock },
     { label: '🧑‍💻 Modo Proyecto (programar y trabajar con IA local)', click: () => openProject() },
     { label: '🧰 Asistente de instalación y requisitos', click: () => openSetup() },
@@ -1054,7 +1055,56 @@ ipcMain.on('fox:click', () => { fox.lastInteraction = Date.now(); work.lastActiv
 ipcMain.on('fox:pet', () => { fox.lastInteraction = Date.now(); work.lastActive = Date.now(); if (fox.mode === 'sleep') setMode('idle'); });
 ipcMain.on('fox:dblclick', () => { if (!fox.play) sendFox('fox:trick', ['spin', 'backflip', 'roll', 'wink'][Math.floor(Math.random() * 3)]); });
 ipcMain.on('fox:play', (_e, v) => setPlay(!!v));
-ipcMain.on('fox:menu', () => { if (tray) tray.popUpContextMenu(); });
+ipcMain.on('fox:menu', () => openLauncher());
+
+// ================= Lanzador: el menú de Kitsu como panel visual (mismas opciones que el menú clásico) =================
+let lnWin = null, lnItems = new Map();
+function launcherModel() {
+  lnItems = new Map();
+  const walk = (items, pfx) => items.filter((it) => it.type !== 'separator' || true).map((it, i) => {
+    const id = pfx + i;
+    if (it.type === 'separator') return { sep: true };
+    lnItems.set(id, it);
+    const o = { id, label: String(it.label || ''), type: it.type || 'normal', checked: !!it.checked, enabled: it.enabled !== false };
+    if (it.submenu) o.submenu = walk(it.submenu, id + '.');
+    return o;
+  });
+  return {
+    items: walk(menuTemplate(), ''), version: app.getVersion(), gaming: !!gamingActive,
+    model: config.ollamaModel || '', jarvis: !!config.jarvis, work: !!config.workMode
+  };
+}
+function openLauncher() {
+  if (lnWin && !lnWin.isDestroyed()) { if (lnWin.isVisible()) { lnWin.hide(); return; } }
+  const W = 820, H = 600;
+  const cur = screen.getCursorScreenPoint();
+  const wa = screen.getDisplayNearestPoint(cur).workArea;
+  let x = Math.round(cur.x - W - 16), y = Math.round(cur.y - H / 2);
+  if (x < wa.x + 8) x = Math.round(cur.x + 16);
+  x = Math.max(wa.x + 8, Math.min(x, wa.x + wa.width - W - 8));
+  y = Math.max(wa.y + 8, Math.min(y, wa.y + wa.height - H - 8));
+  if (!lnWin || lnWin.isDestroyed()) {
+    lnWin = new BrowserWindow({ width: W, height: H, x, y, frame: false, transparent: true, resizable: false, show: false, skipTaskbar: true, alwaysOnTop: true, hasShadow: false,
+      backgroundColor: '#00000000', title: 'Kitsu', webPreferences: { preload: path.join(__dirname, 'tools-preload.js'), contextIsolation: true, nodeIntegration: false } });
+    lnWin.loadFile(path.join(__dirname, 'launcher.html'));
+    lnWin.on('blur', () => { if (lnWin && !lnWin.isDestroyed() && !lnWin.webContents.isDevToolsOpened()) lnWin.hide(); });
+    lnWin.on('closed', () => { lnWin = null; });
+    lnWin.once('ready-to-show', () => { lnWin.show(); lnWin.focus(); });
+  } else { lnWin.setBounds({ x, y, width: W, height: H }); lnWin.show(); lnWin.focus(); }
+  lnWin.webContents.send('ln:model', launcherModel());
+}
+ipcMain.handle('ln:model', () => launcherModel());
+ipcMain.handle('ln:status', async () => ({ ollama: await ollamaUp(1200).catch(() => false), ram: Math.round((1 - require('os').freemem() / require('os').totalmem()) * 100) }));
+ipcMain.on('ln:run', (_e, { id, keep } = {}) => {
+  const it = lnItems.get(String(id || ''));
+  if (!it || typeof it.click !== 'function' || it.enabled === false) return;
+  const fake = { checked: it.type === 'checkbox' ? !it.checked : it.type === 'radio' ? true : !!it.checked };
+  if (!keep && lnWin && !lnWin.isDestroyed()) lnWin.hide();
+  try { it.click(fake); } catch (e) { console.error('[Kitsu] lanzador', e); }
+  if (keep && lnWin && !lnWin.isDestroyed()) setTimeout(() => lnWin.webContents.send('ln:model', launcherModel()), 150);
+});
+ipcMain.on('ln:hide', () => { if (lnWin && !lnWin.isDestroyed()) lnWin.hide(); });
+ipcMain.on('ln:classic', () => { if (lnWin && !lnWin.isDestroyed()) lnWin.hide(); Menu.buildFromTemplate(menuTemplate()).popup(); });
 ipcMain.on('fox:ignore', (_e, v) => { if (foxWin && !foxWin.isDestroyed()) foxWin.setIgnoreMouseEvents(!!v && fox.mode !== 'drag', { forward: true }); });
 ipcMain.on('fox:mood', (_e, m) => setMood(m));
 ipcMain.on('fox:say', (_e, t) => sendFox('fox:say', t));
@@ -1288,6 +1338,12 @@ async function runSmoke() {
   fs.mkdirSync(out, { recursive: true });
   try {
     res.ollama = await ensureOllama();
+    if (process.env.KITSU_SMOKE === 'launcher') {
+      openLauncher(); await new Promise((r) => setTimeout(r, 3500));
+      res.ui = await lnWin.webContents.executeJavaScript(`({ tiles: document.querySelectorAll('.tile').length, cats: [...document.querySelectorAll('.cat')].map(c => c.innerText), rows: document.querySelectorAll('#panel .row').length, ver: document.querySelector('#ver').innerText, ia: document.querySelector('#olTxt').innerText })`);
+      fs.writeFileSync(path.join(out, 'lanzador.png'), (await lnWin.webContents.capturePage()).toPNG());
+      res.ok = res.ui.tiles > 5 && res.ui.cats.length >= 6; fs.writeFileSync(path.join(out, 'resultado.json'), JSON.stringify(res, null, 2)); app.exit(0); return;
+    }
     if (process.env.KITSU_SMOKE === 'setup') {
       openSetup(); suWin.setPosition(-3000, -3000);
       await new Promise((r) => setTimeout(r, 25000));

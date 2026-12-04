@@ -47,3 +47,6 @@ Revisé [Freebuff](https://github.com/CodebuffAI/freebuff) (Apache-2.0). El SDK 
 - **✍️ Modo Creativo**: cuentos, poemas, guiones, eslóganes e ideas con más imaginación (temperatura y estilo creativos).
 - **🐙 Cuenta de GitHub**: conectar con un clic (GitHub CLI), ver tus repositorios, **clonar y abrir** como proyecto, y **subir un proyecto local a GitHub** como repo privado. Las credenciales nunca llegan al modelo.
 - **Temas**: oscuro, **claro** y **negro**, con color de acento naranja, violeta, azul, verde, rosa o **blanco y negro**. Botón 🎨 Tema en la barra superior.
+
+## v4.26.0
+- **🦊 Lanzador**: al hacer clic derecho en el zorro se abre un panel visual en lugar del menú de Windows. Accesos rápidos en tarjetas, categorías (Organizar, Mantenimiento, Rendimiento, Navegadores, Voz, Zorrito, Actualizaciones) con interruptores y opciones, **búsqueda de cualquier función** (escribe y pulsa Enter), estado de la IA, el modelo y la RAM, y sigue tu tema y color. Se construye desde el mismo menú de Kitsu, así que siempre trae todas las opciones. El menú clásico sigue en el icono de la bandeja y en el botón «☰ Menú clásico».

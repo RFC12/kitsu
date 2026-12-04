@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'">
+<title>Kitsu</title>
+<link rel="stylesheet" href="launcher.css">
+</head>
+<body>
+<div class="shell" id="shell">
+  <header class="top">
+    <div class="me">
+      <div class="av"><span>🦊</span><i class="ring"></i></div>
+      <div class="who"><b>Kitsu</b><div class="stat" id="stat"><span class="pill"><i class="dot" id="olDot"></i><span id="olTxt">Ollama…</span></span><span class="pill" id="modelPill"></span><span class="pill" id="ramPill"></span><span class="pill warn" id="gamePill" hidden>🎮 Gaming</span></div></div>
+    </div>
+    <label class="search"><span>⌕</span><input id="q" placeholder="Busca cualquier función…" spellcheck="false" autocomplete="off"><kbd>Esc</kbd></label>
+    <button class="x" id="close" title="Cerrar (Esc)">✕</button>
+  </header>
+
+  <main class="body" id="body">
+    <section class="quick">
+      <h3>Accesos rápidos</h3>
+      <div class="tiles" id="tiles"></div>
+    </section>
+    <section class="cats">
+      <nav class="catnav" id="catnav"></nav>
+      <div class="panel" id="panel"></div>
+    </section>
+  </main>
+  <main class="results" id="results" hidden></main>
+
+  <footer class="foot">
+    <span class="ver" id="ver"></span>
+    <span class="hint">Escribe para buscar · ↑↓ y Enter para abrir</span>
+    <div class="grow"></div>
+    <button class="ghost" id="classic" title="El menú de siempre">☰ Menú clásico</button>
+    <button class="danger" id="quit">⏻ Salir</button>
+  </footer>
+</div>
+<script src="launcher.js"></script>
+</body>
+</html>

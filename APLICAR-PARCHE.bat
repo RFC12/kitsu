@@ -1,6 +1,6 @@
 @echo off
 chcp 65001 >nul
-title Kitsu - aplicar parche v4.25.0
+title Kitsu - aplicar parche v4.26.0
 cd /d "%~dp0"
 
 echo.
@@ -30,9 +30,9 @@ call npm run dist
 if errorlevel 1 goto error
 
 echo.
-echo   Listo! En la carpeta "dist" tienes el Kitsu v4.25.0:
-echo     - Kitsu-Portable-4.25.0.exe
-echo     - Kitsu-Instalador-4.25.0.exe
+echo   Listo! En la carpeta "dist" tienes el Kitsu v4.26.0:
+echo     - Kitsu-Portable-4.26.0.exe
+echo     - Kitsu-Instalador-4.26.0.exe
 echo.
 echo   Si lo instalaste antes, ejecuta el instalador para reemplazar
 echo   la version anterior. El portable solo reemplaza el .exe viejo.

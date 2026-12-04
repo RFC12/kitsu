@@ -12,6 +12,7 @@
 > Los archivos con número de versión (`Kitsu-Instalador-X.Y.Z.exe`, `latest.yml`, `.blockmap`) los usa el actualizador automático.
 
 ## ✨ Novedades
+- **🦊 Lanzador nuevo**: clic derecho en el zorro → panel visual con accesos rápidos, categorías con interruptores y **buscador de funciones**.
 - **Enviar sin bloqueos** (estilo ChatGPT/Gemini/Claude), **🎨 diseños en vivo** dentro del chat, **✍️ modo creativo**, **🐙 cuenta de GitHub** (conectar, clonar, subir proyectos) y **temas claro / oscuro / negro** con color de acento.
 - **✨ Modo Auto**: Kitsu decide si analizar tu documento, ver una imagen, buscar en internet, responder o trabajar en tu proyecto, y **elige el mejor modelo instalado** para cada tarea. Te muestra la ruta, el modelo y el motivo.
 - **🧰 Instalador inteligente + asistente**: detecta si Kitsu ya está instalado y actualiza conservando tus datos; mide **todos tus discos** (NVMe/SSD/HDD y espacio por unidad), CPU, RAM y GPU, e instala con un clic lo que falte: **Ollama**, el **modelo recomendado para tu PC**, transcripción y traductor, .NET (voz), Git, GitHub CLI y Node.js.
