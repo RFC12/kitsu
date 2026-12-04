@@ -10,15 +10,11 @@ clic en el aviso), queda actualizado.
 
 ---
 
-## 1) Una sola vez: crea el repositorio público de updates
+## 1) Dónde viven las actualizaciones
 
-Tu código sigue **privado** en `RFC12/kitsu`. Los archivos de actualización viven en un
-repo aparte y **público** (así Kitsu puede descargarlos sin contraseñas):
-
-1. En GitHub, crea un repo nuevo **público** llamado exactamente **`kitsu-releases`**
-   (queda como `https://github.com/RFC12/kitsu-releases`). Déjalo vacío.
-
-Eso es todo. No hace falta tocarlo más.
+Las versiones se publican en las **Releases** de este mismo repositorio público
+(`https://github.com/RFC12/kitsu/releases`). Kitsu las descarga de ahí sin contraseñas.
+No hay que crear nada más.
 
 ---
 
@@ -30,7 +26,7 @@ Eso es todo. No hace falta tocarlo más.
    - `Kitsu-Instalador-X.Y.Z.exe`
    - `Kitsu-Instalador-X.Y.Z.exe.blockmap`
    - `latest.yml`   ← **imprescindible**: es el que avisa a los Kitsu instalados.
-3. En GitHub → **`kitsu-releases`** → **Releases** → **Draft a new release**:
+3. En GitHub → **`kitsu`** → **Releases** → **Draft a new release**:
    - **Tag**: `vX.Y.Z` (por ejemplo `v4.21.1`).
    - Arrastra los **3 archivos** de arriba desde `dist/`.
    - **Publish release**.
@@ -44,7 +40,7 @@ verá el aviso y se actualizará solo.
 
 Si no quieres arrastrar archivos a mano, usa **`SUBIR-RELEASE.bat`**. Te pedirá un
 **token de GitHub** (uno con permiso `repo`, lo creas en GitHub → Settings → Developer
-settings → Personal access tokens) y compila + sube la release a `kitsu-releases`
+settings → Personal access tokens) y compila + sube la release a `kitsu`
 automáticamente.
 
 ---

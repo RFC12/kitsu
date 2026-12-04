@@ -9,7 +9,7 @@ echo     Kitsu - Publicar una actualizacion en GitHub (auto)
 echo   ==========================================================
 echo.
 echo   Esto compila Kitsu y SUBE la release al repo publico
-echo   "kitsu-releases" para que todos los Kitsu instalados
+echo   "kitsu" para que todos los Kitsu instalados
 echo   se actualicen solos.
 echo.
 

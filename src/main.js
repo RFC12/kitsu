@@ -1,5 +1,4 @@
 // Kitsu — zorrito kawaii de escritorio con IA local (Ollama). Privado, sin claves ni API de pago.
-// Desarrollado por Roger Florez Camargo.
 const {
   app, BaseWindow, BrowserWindow, WebContentsView, ipcMain, screen, Tray, Menu,
   nativeImage, shell, dialog, globalShortcut, clipboard, Notification, safeStorage

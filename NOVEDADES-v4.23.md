@@ -23,3 +23,7 @@ Revisé [Freebuff](https://github.com/CodebuffAI/freebuff) (Apache-2.0). El SDK 
 
 ## Pruebas
 `npm test` ejecuta las pruebas del modo Proyecto contra un Ollama simulado (`test/mock-ollama.js`).
+
+## v4.23.1
+- Los créditos con nombre personal se quitaron de la app y del README.
+- Las actualizaciones automáticas ahora se descargan de las Releases de este repositorio (`RFC12/kitsu`).

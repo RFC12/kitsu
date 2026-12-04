@@ -1,17 +1,20 @@
 <div align="center">
 
-# 🦊 Kitsu
+<img src="assets/readme/banner.svg" alt="Kitsu — tu zorrito de escritorio con IA 100 % local" width="100%">
 
-### Tu zorrito kawaii de escritorio — con cerebro de IA **local** y privado
+<p>
+  <a href="https://github.com/RFC12/kitsu/releases/latest"><img alt="Descargar" src="https://img.shields.io/github/v/release/RFC12/kitsu?label=descargar&style=for-the-badge&color=ff8a3d&labelColor=12151f"></a>
+  <img alt="Windows" src="https://img.shields.io/badge/Windows-10%20%7C%2011-4aa3ff?style=for-the-badge&labelColor=12151f">
+  <img alt="IA local" src="https://img.shields.io/badge/IA-100%25%20local-3ccf91?style=for-the-badge&labelColor=12151f">
+  <img alt="Ollama" src="https://img.shields.io/badge/Ollama-Qwen%20%C2%B7%20DeepSeek%20%C2%B7%20GLM-9b7bff?style=for-the-badge&labelColor=12151f">
+</p>
 
 *Un compañero de escritorio para Windows que organiza tus archivos, entiende lo que le pides,
-controla tu PC, y vive feliz en una esquina de tu pantalla.*
+programa contigo y vive feliz en una esquina de tu pantalla.*
 
-**Desarrollado por Roger Florez Camargo** ⚜️
+<img src="assets/readme/divider.svg" alt="" width="100%">
 
 </div>
-
----
 
 ## ✨ ¿Qué es Kitsu?
 
@@ -119,7 +122,9 @@ claves, y tus archivos y conversaciones **no salen de tu PC**. Las únicas conex
 
 <div align="center">
 
-**Hecho con 🧡 por Roger Florez Camargo** ⚜️
+<img src="assets/readme/divider.svg" alt="" width="100%">
+
+**Hecho con 🧡** ⚜️
 
 *Kitsu — pequeño zorro, gran ayudante.*
 
