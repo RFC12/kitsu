@@ -1,13 +1,25 @@
-## 🦊 Kitsu — IA local de escritorio
+<p align="center"><img src="https://raw.githubusercontent.com/RFC12/kitsu/main/assets/readme/banner.svg" alt="Kitsu" width="100%"></p>
 
-### Novedades de esta versión
-- **🧰 Instalador inteligente + asistente**: detecta si Kitsu ya está instalado (y actualiza conservando tus datos), mide **todos tus discos** (unidades, espacio libre, tipo de disco), CPU, RAM y GPU (VRAM dedicada vs. compartida), y ofrece instalar lo que falte: **Ollama**, el **modelo recomendado para tu PC**, motor de transcripción y traductor, .NET (voz), Git, GitHub CLI y Node.js. Si el disco de los modelos se queda sin espacio, propone moverlos al disco con más espacio.
-- **🧑‍💻 Modo Proyecto**: agente de programación local (buscar, leer, editar, ejecutar pruebas) con diff, comando, código de salida y modelo; chat de trabajo con documentos e imágenes; proyectos ilimitados; modelos Qwen · DeepSeek · GLM; banco de pruebas en tu PC; Git/GitHub.
+## ⬇️ Descargar
 
-### Descargas
-| Archivo | Para qué |
-|---|---|
-| `Kitsu-Instalador-X.Y.Z.exe` | Instala o actualiza Kitsu (acceso directo + actualizaciones automáticas) |
-| `Kitsu-Portable-X.Y.Z.exe` | Se abre directo, sin instalar |
+| | Archivo | Para qué |
+|---|---|---|
+| 🦊 | **Kitsu-Instalador.exe** | Instala o actualiza Kitsu: acceso directo, inicio con Windows y actualizaciones automáticas |
+| 📦 | Kitsu-Portable.exe | Se abre directo, sin instalar |
+| 🔐 | SHA256SUMS.txt | Huellas para comprobar que la descarga está íntegra |
 
-> Todo funciona en tu PC con [Ollama](https://ollama.com): sin cuentas, sin claves y sin nube.
+> Enlace permanente a la última versión: `https://github.com/RFC12/kitsu/releases/latest/download/Kitsu-Instalador.exe`
+> Los archivos con número de versión (`Kitsu-Instalador-X.Y.Z.exe`, `latest.yml`, `.blockmap`) los usa el actualizador automático.
+
+## ✨ Novedades
+- **✨ Modo Auto**: Kitsu decide si analizar tu documento, ver una imagen, buscar en internet, responder o trabajar en tu proyecto, y **elige el mejor modelo instalado** para cada tarea. Te muestra la ruta, el modelo y el motivo.
+- **🧰 Instalador inteligente + asistente**: detecta si Kitsu ya está instalado y actualiza conservando tus datos; mide **todos tus discos** (NVMe/SSD/HDD y espacio por unidad), CPU, RAM y GPU, e instala con un clic lo que falte: **Ollama**, el **modelo recomendado para tu PC**, transcripción y traductor, .NET (voz), Git, GitHub CLI y Node.js.
+- **🧑‍💻 Modo Proyecto**: agente de programación local (buscar, leer, editar, ejecutar pruebas) con diff, comando y código de salida; chat de trabajo con documentos e imágenes; proyectos ilimitados; modelos **Qwen · DeepSeek · GLM**; banco de pruebas en tu PC; Git y GitHub.
+- Reparar PC, traductor de archivos y limpieza profunda (Tron).
+
+## 🛠️ Primer uso
+1. Abre **Kitsu-Instalador.exe** (si SmartScreen avisa: *Más información → Ejecutar de todas formas*).
+2. Al terminar se abre el **asistente**: pulsa **Instalar todo lo que falta**.
+3. Clic derecho en el zorro → **🧑‍💻 Modo Proyecto**, o escribe en el chat **«modo proyecto»**.
+
+> 🔒 Todo funciona en tu PC con [Ollama](https://ollama.com): sin cuentas, sin claves y sin nube.
