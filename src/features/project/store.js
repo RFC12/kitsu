@@ -26,7 +26,7 @@ module.exports = function createStore(dataDir) {
   }
   function update(pid, patch) {
     const p = get(pid); if (!p) throw new Error('Proyecto no encontrado');
-    for (const k of ['name', 'folder', 'instructions', 'color', 'model', 'reviewer', 'automations', 'pinned']) if (k in patch) p[k] = patch[k];
+    for (const k of ['name', 'folder', 'instructions', 'color', 'model', 'reviewer', 'automations', 'pinned', 'repo', 'isDefault']) if (k in patch) p[k] = patch[k];
     p.updated = Date.now(); save(); return p;
   }
   function remove(pid) {

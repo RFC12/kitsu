@@ -49,3 +49,15 @@ test('mencionar un archivo del proyecto → agente', () => {
 test('sin carpeta, pedir cambios → chat (no rompe nada)', () => {
   assert.strictEqual(classify('corrige este código: function x(){}', { hasFolder: false }).route, 'chat');
 });
+test('diseño → ruta de diseño con modelo de código', () => {
+  const c = classify('Diseña una tarjeta de presentación moderna para una cafetería');
+  assert.strictEqual(c.route, 'design');
+  assert.strictEqual(chooseModel(c, inst, { fitOf }).model, 'qwen2.5-coder:7b');
+});
+test('creativo → ruta creativa', () => {
+  assert.strictEqual(classify('Escribe un cuento corto sobre un zorro').route, 'creative');
+  assert.strictEqual(classify('dame ideas para el nombre de mi tienda').route, 'creative');
+});
+test('documento adjunto manda sobre diseño', () => {
+  assert.strictEqual(classify('analiza este documento de que trata?', { attachments: pdf }).route, 'docs');
+});

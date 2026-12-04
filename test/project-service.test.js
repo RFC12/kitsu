@@ -69,3 +69,14 @@ test('banco de pruebas: mide, verifica por su cuenta y recomienda', async () => 
   const saved = await svc.call('benchResult');
   assert.strictEqual(saved.recommended, done.data.recommended);
 });
+
+test('sin proyecto: "Chat rápido" se crea solo y diseña con vista previa', async () => {
+  events.length = 0;
+  const d = await svc.call('ensureDefault');
+  const d2 = await svc.call('ensureDefault');
+  assert.strictEqual(d.id, d2.id);
+  await svc.call('send', { projectId: d.id, text: 'Diseña una tarjeta de presentación para Zorro Café', mode: 'auto', model: 'auto' });
+  const end = await waitFor(events, 'run-end');
+  assert.strictEqual(end.message.route.route, 'design');
+  assert.match(end.message.content, /```html/);
+});

@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: https://avatars.githubusercontent.com; style-src 'self' 'unsafe-inline'; script-src 'self'">
 <title>Kitsu · Modo Proyecto</title>
 <link rel="stylesheet" href="project.css">
 </head>
@@ -13,6 +13,7 @@
     <div class="brand"><span class="logo">🦊</span><b>Kitsu</b><span class="sub">Modo Proyecto</span></div>
     <div class="runpill" id="runpill" title="Cliente · modelo · dónde se ejecuta"><i class="dot"></i><span id="runpillText">Kitsu Agente · — · local</span></div>
     <div class="tb-right">
+      <button class="themebtn" id="themeBtn" title="Tema y color">🎨 Tema</button>
       <span class="ollama" id="ollamaState"><i class="dot"></i>Ollama</span>
       <button class="wbtn" data-w="min" title="Minimizar">&#8212;</button>
       <button class="wbtn" data-w="max" title="Maximizar">&#9633;</button>
@@ -108,7 +109,8 @@
       <!-- GITHUB -->
       <section class="pane" id="pane-github">
         <div class="scroll">
-          <div class="card"><div class="card-h"><h3>Estado</h3><button class="ghost sm" id="ghRefresh">Actualizar</button></div><div id="ghStatus"></div></div>
+          <div class="card accent"><div class="card-h"><h3>Tu cuenta de GitHub</h3><span class="muted sm">Las credenciales se quedan en GitHub CLI: nunca llegan al modelo</span></div><div id="ghAccount"></div><div id="ghRepos" class="repos" style="margin-top:12px"></div></div>
+          <div class="card"><div class="card-h"><h3>Proyecto actual</h3><button class="ghost sm" id="ghRefresh">Actualizar</button></div><div id="ghStatus"></div></div>
           <div class="grid2">
             <div class="card"><div class="card-h"><h3>Issues</h3></div><div id="ghIssues" class="list"></div></div>
             <div class="card"><div class="card-h"><h3>Pull requests</h3></div><div id="ghPrs" class="list"></div></div>
@@ -189,6 +191,7 @@
     <div class="row end"><button class="ghost" id="mNo">No</button><button class="primary" id="mYes">Sí, adelante</button></div>
   </div>
 </div>
+<div class="themepop" id="themePop" hidden></div>
 <div class="toast" id="toast" hidden></div>
 <script src="project.js"></script>
 </body>

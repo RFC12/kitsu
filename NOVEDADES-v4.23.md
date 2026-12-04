@@ -40,3 +40,10 @@ Revisé [Freebuff](https://github.com/CodebuffAI/freebuff) (Apache-2.0). El SDK 
 
 ## v4.24.2
 - **Detección dinámica de componentes**: Kitsu relee el PATH de Windows y las carpetas de instalación conocidas, así que reconoce al momento Git, GitHub CLI, Node.js, Python, Claude Code u Ollama recién instalados, sin reiniciar. El asistente se revisa solo cada 5 segundos (y al volver a la ventana) y marca en verde lo que se acaba de instalar.
+
+## v4.25.0
+- **Enviar sin bloqueos**: ya no hace falta crear un proyecto; si no hay ninguno, Kitsu usa «Chat rápido» y responde al momento (estilo ChatGPT/Gemini/Claude). Bienvenida con sugerencias: analizar, diseñar, crear, investigar, ideas y programar.
+- **🎨 Modo Diseño**: «diseña un logo / póster / tarjeta / página…» → Kitsu genera el diseño y lo muestra **en vivo** dentro del chat (vista escritorio/móvil, ampliar, copiar código, guardar HTML).
+- **✍️ Modo Creativo**: cuentos, poemas, guiones, eslóganes e ideas con más imaginación (temperatura y estilo creativos).
+- **🐙 Cuenta de GitHub**: conectar con un clic (GitHub CLI), ver tus repositorios, **clonar y abrir** como proyecto, y **subir un proyecto local a GitHub** como repo privado. Las credenciales nunca llegan al modelo.
+- **Temas**: oscuro, **claro** y **negro**, con color de acento naranja, violeta, azul, verde, rosa o **blanco y negro**. Botón 🎨 Tema en la barra superior.

@@ -32,7 +32,7 @@ function start(port = 0) {
       }
       if (!j.tools && !j.format) {   // modo chat
         const sys = j.messages.filter((m) => m.role === 'system').map((m) => m.content).join('\n');
-        const txt = /presupuesto/.test(sys) ? 'Según presupuesto.docx, el presupuesto es de 500 zorros.' : 'Hola, soy Kitsu.';
+        const txt = /MODO DISEÑO/.test(sys) ? 'Aquí tienes tu diseño:\n```html\n<!doctype html><html><head><style>body{margin:0;display:grid;place-items:center;height:100vh;background:linear-gradient(135deg,#ff8a3d,#8b6cff);font-family:Segoe UI,sans-serif}.c{background:#fff;padding:40px 56px;border-radius:20px;box-shadow:0 20px 60px rgba(0,0,0,.25);text-align:center}h1{margin:0;color:#2a1a10}p{color:#6b5b50}</style></head><body><div class="c"><h1>☕ Zorro Café</h1><p>Café de especialidad · Medellín</p></div></body></html>\n```\nPaleta cálida naranja-violeta.' : /presupuesto/.test(sys) ? 'Según presupuesto.docx, el presupuesto es de 500 zorros.' : 'Hola, soy Kitsu.';
         for (const w of txt.split(' ')) res.write(JSON.stringify({ message: { role: 'assistant', content: w + ' ' }, done: false }) + '\n');
         res.end(JSON.stringify({ message: { role: 'assistant', content: '' }, done: true, eval_count: 12, eval_duration: 3e8 }) + '\n');
         return;

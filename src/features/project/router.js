@@ -8,6 +8,8 @@ const ACT = /\b(corrig\w*|arregl\w*|repar\w*|implement\w*|program\w*|refactoriz\
 const DOCQ = /\b(de que trata|que dice|resum\w*|analiz\w*|explic\w*|extra\w*|traduc\w*|compar\w*|revis\w* (el |este |la |esta )?(documento|pdf|archivo|informe|contrato|texto)|puntos clave|conclusion\w*|hallazgo\w*|lee\w*|que contiene|de que va|pregunta\w* sobre|segun (el|este|la) (documento|pdf|archivo|informe))\b/;
 const WEB = /\b(busca\w* (en )?(internet|la web|google|online)|en internet|en la web|noticia\w*|ultima\w* (version|noticia)|hoy|actual\w*|precio\w*|cotizacion|clima|tiempo en|quien gano|resultado\w* del|novedades de|documentacion oficial|que hay de nuevo|tendencia\w*|lanzamiento\w*)\b/;
 const CODEQ = /\b(codigo|funcion|clase|javascript|typescript|python|java|c#|c\+\+|rust|golang|sql|regex|api|algoritmo|electron|react|node|html|css|script|error|excepcion|stack ?trace)\b/;
+const DESIGN = /\b(disen\w*|logo\w*|logotipo|poster|afiche|flyer|volante|banner|landing|pagina web|sitio web|web de|interfaz|ui de|mockup|maqueta|tarjeta de (presentacion|visita|invitacion)|invitacion|infografia|plantilla|portada|icono\w*|svg|paleta de colores|menu de restaurante|presentacion visual|dashboard|curriculum visual|html|css)\b/;
+const CREATIVE = /\b(poema|poesia|cuento|historia corta|relato|guion|cancion|letra original|eslogan|slogan|frase\w* (para|de)|nombre\w* para|lluvia de ideas|ideas creativas|ideas para|chiste|discurso|brindis|carta (de amor|creativa)|creativ\w*|inventa\w*|imagina\w*|campana publicitaria|copy|caption|descripcion atractiva|storytelling|personaje)\b/;
 const REASON = /\b(por que|razona|demuestra|calcula|compara|ventajas y desventajas|pros y contras|decide|estrategia|plan de|diagnostic\w*|analiza a fondo|paso a paso)\b/;
 
 /** Clasifica la petición. ctx: { attachments:[{kind,image,text}], hasFolder, files:[rutas del proyecto] } */
@@ -24,6 +26,8 @@ function classify(text, ctx = {}) {
   else if (hasDoc && (DOCQ.test(t) || !wantsAct || !ctx.hasFolder)) { route = 'docs'; kind = 'docs'; why.push('preguntas sobre el documento adjunto'); }
   else if ((wantsAct || mentionsFile) && ctx.hasFolder) { route = 'agent'; kind = 'code'; why.push(mentionsFile ? 'mencionas archivos del proyecto' : 'pides cambios o ejecutar algo en tu proyecto'); }
   else if (wantsAct && !ctx.hasFolder) { route = 'chat'; kind = CODEQ.test(t) ? 'code' : 'general'; why.push('pides un cambio, pero este proyecto no tiene carpeta: te respondo en el chat'); }
+  else if (DESIGN.test(t) && !/\b(explica|que es|como funciona)\b/.test(t)) { route = 'design'; kind = 'design'; why.push('pides un diseño: lo creo y lo verás en vivo'); }
+  else if (CREATIVE.test(t)) { route = 'creative'; kind = 'creative'; why.push('tarea creativa'); }
   else { route = 'chat'; kind = CODEQ.test(t) ? 'code' : REASON.test(t) ? 'reason' : 'general'; why.push(kind === 'code' ? 'pregunta de programación' : kind === 'reason' ? 'pide razonar o comparar' : 'pregunta o redacción'); }
   if (route !== 'agent' && WEB.test(t)) { web = true; why.push('necesita información actual de internet'); }
   return { route, web, kind, why: why.join(' · ') };
@@ -36,6 +40,8 @@ const PREF = {
   reason: [/deepseek-r1/, /gpt-oss/, /qwen3(?!-coder)/, /glm/, /qwen2\.5(?!-coder)/, /llama3/],
   docs: [/qwen3(?!-coder)/, /qwen2\.5(?!-coder)/, /gpt-oss/, /glm/, /llama3/, /gemma/, /mistral/, /deepseek-r1/],
   general: [/qwen3(?!-coder)/, /qwen2\.5(?!-coder)/, /gpt-oss/, /llama3/, /gemma/, /glm/, /mistral/],
+  design: [/qwen3-coder/, /qwen2\.5-coder/, /gpt-oss/, /glm/, /qwen3(?!-coder)/, /qwen2\.5/, /deepseek-coder/, /llama3/],
+  creative: [/qwen3(?!-coder)/, /gpt-oss/, /qwen2\.5(?!-coder)/, /glm/, /llama3/, /gemma/, /mistral/],
   vision: [/qwen2\.5vl|qwen.*vl/, /gemma3/, /llama3\.2-vision/, /minicpm-v/, /llava/, /moondream/]
 };
 
@@ -63,10 +69,10 @@ function chooseModel(cls, installed, { fitOf, bench, fallback } = {}) {
   function pickGeneral() { for (const re of PREF.docs) { const h = pool.filter((m) => re.test(m.name)).sort((a, b) => fast(a) - fast(b))[0]; if (h) return h.name; } return fallback || pool[0].name; }
 }
 function reasonFor(key, m, fitOf) {
-  const what = { agent: 'herramientas de programación', code: 'código', reason: 'razonamiento', docs: 'leer y resumir documentos', general: 'conversación y redacción', vision: 'ver imágenes' }[key] || 'esta tarea';
+  const what = { agent: 'herramientas de programación', code: 'código', reason: 'razonamiento', docs: 'leer y resumir documentos', general: 'conversación y redacción', vision: 'ver imágenes', design: 'diseño (HTML/CSS/SVG)', creative: 'escritura creativa' }[key] || 'esta tarea';
   const where = fitOf ? { gpu: 'cabe entero en tu GPU', mixto: 'GPU + RAM', cpu: 'por CPU' }[fitOf(m.size).where] || '' : '';
   return `mejor opción instalada para ${what}${where ? ' · ' + where : ''}`;
 }
 
-const LABEL = { agent: '🤖 Agente en tu proyecto', docs: '📄 Analizar documento', vision: '👁 Analizar imagen', chat: '💬 Responder' };
+const LABEL = { agent: '🤖 Agente en tu proyecto', docs: '📄 Analizar documento', vision: '👁 Analizar imagen', chat: '💬 Responder', design: '🎨 Diseñar', creative: '✍️ Crear' };
 module.exports = { classify, chooseModel, LABEL };

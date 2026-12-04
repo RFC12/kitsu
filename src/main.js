@@ -116,7 +116,8 @@ const DEFAULTS = {
   projCtx: 'auto',        // contexto: 'auto' según tu memoria, o un número
   projAlternate: 'auto',  // ejecutar principal y revisor por turnos ('auto' si falta memoria)
   projWeb: true,          // el agente puede buscar guías y documentación en internet
-  setupSeenVersion: '',   // última versión en la que se mostró el asistente de instalación
+  setupSeenVersion: '',
+  ghCloneDir: '',         // dónde clonar repos de GitHub ('' = Documentos\\GitHub)   // última versión en la que se mostró el asistente de instalación
   freeOnQuit: true,      // al cerrar Kitsu, liberar la GPU (whisper + modelo de Ollama)
   whisperModel: 'small', // modelo de transcripción de ARCHIVOS (tiny/base/small/medium/large)
   whisperLiveModel: 'medium', // modelo para EN VIVO: 'medium' = máxima precisión (tu GPU lo mueve en ~0.2s). 'small'/'base' si el PC es flojo
@@ -1237,6 +1238,7 @@ const project = require('./features/project')({
   pickFiles: async () => { const r = await dialog.showOpenDialog(pjWin && !pjWin.isDestroyed() ? pjWin : undefined, { title: 'Adjuntar archivos', properties: ['openFile', 'multiSelections'] }); return r.canceled ? [] : r.filePaths; },
   openPath: (p) => shell.openPath(p),
   openExternal: (u) => shell.openExternal(u),
+  saveFile: async (name) => { const r = await dialog.showSaveDialog(pjWin && !pjWin.isDestroyed() ? pjWin : undefined, { title: 'Guardar diseño', defaultPath: path.join(app.getPath('documents'), name), filters: [{ name: 'Página HTML', extensions: ['html'] }] }); return r.canceled ? '' : r.filePath; },
   notify, say: (t) => sendFox('fox:say', t),
   pythonExe: () => (config.whisperPython && fs.existsSync(config.whisperPython)) ? config.whisperPython : path.join(require('os').homedir(), 'kitsu-tools', 'wvenv', 'Scripts', 'python.exe')
 });

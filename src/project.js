@@ -56,6 +56,25 @@ document.addEventListener('click', (e) => {
   const a = e.target.closest('a[data-ext]'); if (a) { e.preventDefault(); call('openExternal', { url: a.href }).catch(() => {}); }
 });
 
+// ---------------- Diseños: vista previa en vivo ----------------
+const DESIGNS = [];
+function designHtml(text) {
+  const m = /```(?:html|svg)\s*\n([\s\S]*?)```/i.exec(String(text || ''));
+  if (!m) return '';
+  let code = m[1].trim();
+  if (/^<svg[\s>]/i.test(code)) code = `<!doctype html><meta charset="utf-8"><style>html,body{margin:0;height:100%;display:grid;place-items:center;background:#f4f5f7}svg{max-width:92%;max-height:92%}</style>${code}`;
+  const i = DESIGNS.push(code) - 1;
+  return `<div class="design" data-d="${i}"><div class="dh"><span>🎨</span><b>Vista previa del diseño</b><span class="seg2"><button data-dw="100%" class="on">🖥️</button><button data-dw="420px">📱</button></span><button class="ghost sm" data-dbig>⤢ Ampliar</button><button class="ghost sm" data-dcopy>Copiar código</button><button class="primary sm" data-dsave>Guardar HTML</button></div><iframe sandbox="" referrerpolicy="no-referrer" srcdoc="${esc(code)}"></iframe></div>`;
+}
+document.addEventListener('click', async (e) => {
+  const box = e.target.closest('.design'); if (!box) return;
+  const code = DESIGNS[+box.dataset.d];
+  if (e.target.closest('[data-dbig]')) { box.classList.toggle('big'); e.target.textContent = box.classList.contains('big') ? '✕ Cerrar' : '⤢ Ampliar'; }
+  if (e.target.closest('[data-dcopy]')) { navigator.clipboard.writeText(code); toast('Código copiado'); }
+  if (e.target.closest('[data-dsave]')) { const f = await call('saveDesign', { html: code, name: 'diseño-kitsu' }).catch((er) => toast(er.message, true)); if (f) toast('Guardado: ' + f); }
+  const w = e.target.closest('[data-dw]'); if (w) { box.querySelectorAll('[data-dw]').forEach((b) => b.classList.toggle('on', b === w)); const fr = box.querySelector('iframe'); fr.style.width = w.dataset.dw; fr.style.margin = w.dataset.dw === '100%' ? '0' : '0 auto'; }
+});
+
 // ---------------- Diff ----------------
 function diffHtml(text, maxLines = 900) {
   if (!text) return '<div class="empty">Sin cambios.</div>';
@@ -105,7 +124,9 @@ async function openThread(tid) {
 // ---------------- Feed ----------------
 function welcome() {
   const p = cur();
-  if (!p) return `<div class="hero"><div class="big">🦊</div><h1>Tu IA de trabajo, <em>100 % local</em></h1><p>Proyectos ilimitados, sin suscripción ni cobro por token. Kitsu usa los modelos de Ollama de tu PC para programar, escribir, analizar documentos e investigar.</p><div class="pills"><button class="primary" id="heroNew">＋ Crear proyecto con carpeta</button><button class="ghost" id="heroChat">💬 Proyecto solo de chat</button></div></div>`;
+  if (!p) return `<div class="hero"><div class="big">🦊</div><h1>¿En qué te ayudo hoy? <em>100 % local</em></h1><p>Escribe abajo y envía: Kitsu decide si analizar tu documento, diseñar, escribir, investigar en internet o programar, y elige el mejor modelo de tu PC. Sin suscripción ni cobro por token.</p>
+  <div class="cards">${[['📄 Analizar un documento', 'Analiza este documento: ¿de qué trata y cuáles son sus puntos clave?'], ['🎨 Diseñar', 'Diseña una tarjeta de presentación moderna para una cafetería llamada Zorro Café'], ['✍️ Crear', 'Escribe un cuento corto sobre un zorro que aprende a programar'], ['🌐 Investigar', 'Busca en internet las novedades de Ollama de este mes y resúmelas'], ['💡 Ideas', 'Dame 10 ideas creativas para lanzar una tienda online'], ['🧑‍💻 Programar', 'Explícame paso a paso cómo crear una API REST en Node.js']].map(([b, t]) => `<div class="sugg" data-text="${esc(t)}"><b>${b}</b><span>${esc(t)}</span></div>`).join('')}</div>
+  <div class="pills"><button class="ghost" id="heroNew">📂 Abrir una carpeta de proyecto</button></div></div>`;
   const ex = p.folder ? [
     ['🧪 Arreglar una prueba', 'Encuentra por qué falla esta prueba, corrige el problema y enséñame cómo verificaste el arreglo'],
     ['🗺️ Entender el código', 'Explícame la arquitectura de este proyecto: carpetas, módulos principales y cómo se conectan'],
@@ -132,7 +153,8 @@ function msgHtml(m) {
   }
   const head = `<div class="who"><b>Kitsu</b>${m.route ? `<span class="chip" title="${esc(m.route.why + ' · ' + m.route.modelWhy)}">🧭 ${esc(m.route.label)}</span>` : ''}<span class="chip fox">${esc(m.report ? 'Kitsu Agente' : 'Kitsu Chat')} · ${esc(m.model || '')} · local</span>${m.stats ? `<span class="chip">${(m.stats.tps || 0).toFixed(1)} tok/s · ${fmtMs(m.stats.ms || 0)}</span>` : ''}${m.stats && m.stats.sources && m.stats.sources.length ? `<span class="chip">📚 ${esc(m.stats.sources.slice(0, 3).join(', '))}</span>` : ''}</div>`;
   const think = m.thinking ? `<details><summary>Razonamiento</summary><div class="thinkbox">${esc(m.thinking)}</div></details>` : '';
-  const body = m.report ? reportHtml(m) : `<div class="md">${md(m.content)}</div>`;
+  const dz = m.report ? '' : designHtml(m.content);
+  const body = m.report ? reportHtml(m) : dz ? dz + `<div class="md">${md(String(m.content).replace(/```(?:html|svg)\s*\n[\s\S]*?```/i, ''))}</div><details><summary>Ver el código del diseño</summary><div class="md">${md((/```(?:html|svg)\s*\n[\s\S]*?```/i.exec(m.content) || [''])[0])}</div></details>` : `<div class="md">${md(m.content)}</div>`;
   return `<div class="msg assistant"><div class="av">🦊</div><div class="bubble">${head}${think}${body}</div></div>`;
 }
 function reportHtml(m) {
@@ -263,9 +285,11 @@ $('#stopBtn').addEventListener('click', () => call('stop'));
 async function sendMsg() {
   const text = input.value.trim();
   if (!text || S.running) return;
-  if (!S.pid) { toast('Crea o elige un proyecto primero'); return; }
+  if (!S.pid) {   // sin proyecto: crea (o reutiliza) "Chat rápido" y sigue, como ChatGPT/Gemini/Claude
+    const d = await call('ensureDefault'); S.projects = await call('projects'); await selectProject(d.id);
+  }
   const p = cur();
-  if (S.mode === 'agent' && !p.folder && !S.attachments.length) { const ok = await uiConfirm('Este proyecto no tiene carpeta', 'El agente necesita una carpeta para leer y editar código. ¿Quieres elegirla ahora? (o cambia a 💬 Chat)', '📂'); if (ok) await pickFolderFor(p); if (!cur().folder) return; }
+  if (S.mode === 'agent' && !cur().folder && !S.attachments.length) { const ok = await uiConfirm('Este proyecto no tiene carpeta', 'El agente necesita una carpeta para leer y editar código. ¿Quieres elegirla ahora? (o cambia a 💬 Chat)', '📂'); if (ok) await pickFolderFor(p); if (!cur().folder) return; }
   input.value = ''; input.style.height = 'auto';
   const atts = S.attachments.slice(); S.attachments = []; renderAttach();
   if (!S.thread) S.thread = { messages: [] };
@@ -413,15 +437,44 @@ document.addEventListener('click', async (e) => {
 });
 
 // ---------------- Git y GitHub ----------------
+async function loadAccount() {
+  const box = $('#ghAccount'); if (!box) return;
+  box.innerHTML = '<div class="muted">Comprobando tu cuenta…</div>';
+  let a; try { a = await call('ghAccount'); } catch (e) { box.innerHTML = esc(e.message); return; }
+  if (!a.gh) { box.innerHTML = `<div class="ghacc"><span class="chip warn">GitHub CLI no está instalado</span><button class="primary" data-install="gh">Instalar GitHub CLI</button>${a.git ? '' : '<button class="ghost" data-install="git">Instalar Git</button>'}</div>`; $('#ghRepos').innerHTML = ''; return; }
+  if (!a.auth) { box.innerHTML = `<div class="ghacc"><span class="chip warn">Sin conectar</span><span class="muted">Inicia sesión una vez y Kitsu podrá ver tus repos, issues y PR, clonar, hacer commits y push (siempre con tu permiso para publicar).</span><button class="primary" id="ghLoginBtn">Conectar con GitHub</button></div>`; $('#ghRepos').innerHTML = ''; return; }
+  const u = a.user;
+  box.innerHTML = `<div class="ghacc"><img src="${esc(u.avatar)}" alt=""><div><b>${esc(u.name || u.login)}</b><div class="muted sm">@${esc(u.login)} · ${u.repos || 0} repositorios</div></div><span class="chip ok">Conectado</span><div class="grow"></div><input id="repoFilter" placeholder="Buscar repositorio…" style="max-width:220px"><button class="ghost sm" id="ghReload">Actualizar</button></div>`;
+  loadRepos();
+}
+async function loadRepos() {
+  const el = $('#ghRepos'); el.innerHTML = '<div class="muted">Cargando repositorios…</div>';
+  try {
+    const list = await call('ghRepos', { query: ($('#repoFilter') || {}).value || '' });
+    el.innerHTML = list.map((r) => `<div class="repo"><div class="rn">${esc(r.nameWithOwner)} <span class="chip">${r.visibility === 'PRIVATE' ? '🔒 privado' : '🌍 público'}</span>${r.language ? `<span class="chip">${esc(r.language)}</span>` : ''}</div><div class="rd">${esc(r.description || 'Sin descripción')} · ${new Date(r.updatedAt).toLocaleDateString()}</div><div class="ra">${r.project ? `<button class="ghost sm" data-openproj="${r.project}">Abrir</button>` : `<button class="primary sm" data-clone="${esc(r.nameWithOwner)}">Clonar y abrir</button>`}</div></div>`).join('') || '<div class="empty">Sin repositorios.</div>';
+  } catch (e) { el.innerHTML = `<div class="muted">${esc(e.message)}</div>`; }
+}
+document.addEventListener('click', async (e) => {
+  const t = e.target;
+  if (t.id === 'ghLoginBtn') { await call('ghLogin').catch((er) => toast(er.message, true)); toast('Sigue los pasos en la ventana que se abrió; Kitsu detectará la conexión solo.'); waitLogin(); }
+  if (t.id === 'ghReload') loadAccount();
+  if (t.dataset && t.dataset.openproj) { switchTab('work'); selectProject(t.dataset.openproj); }
+  if (t.dataset && t.dataset.clone) { t.disabled = true; t.textContent = 'Clonando…'; try { const p = await call('ghClone', { repo: t.dataset.clone }); S.projects = await call('projects'); await selectProject(p.id); toast('Clonado en ' + p.folder); loadRepos(); loadGithub(); } catch (er) { toast(er.message, true); t.disabled = false; t.textContent = 'Clonar y abrir'; } }
+  if (t.id === 'ghCreateRepo') { try { const r = await call('ghCreateRepo', { id: S.pid, isPrivate: true }); if (r) { toast('Repositorio creado en GitHub'); loadGithub(); loadRepos(); } } catch (er) { toast(er.message, true); } }
+});
+document.addEventListener('input', (e) => { if (e.target.id === 'repoFilter') { clearTimeout(loadRepos.t); loadRepos.t = setTimeout(loadRepos, 300); } });
+function waitLogin() { let n = 0; const iv = setInterval(async () => { n++; const a = await call('ghAccount').catch(() => null); if ((a && a.auth) || n > 60) { clearInterval(iv); loadAccount(); loadGithub(); if (a && a.auth) toast('✔ GitHub conectado'); } }, 4000); }
+
 async function loadGithub() {
+  loadAccount();
   const p = cur();
-  if (!p || !p.folder) { $('#ghStatus').innerHTML = '<div class="empty">Elige una carpeta para este proyecto.</div>'; $('#ghIssues').innerHTML = $('#ghPrs').innerHTML = ''; return; }
+  if (!p || !p.folder) { $('#ghStatus').innerHTML = '<div class="empty">Este proyecto no tiene carpeta. Clona uno de tus repositorios de arriba o elige una carpeta en Ajustes.</div>'; $('#ghIssues').innerHTML = $('#ghPrs').innerHTML = ''; return; }
   $('#ghStatus').innerHTML = '<div class="muted">Comprobando…</div>';
   let st; try { st = await call('github', { id: p.id, what: 'status' }); } catch (e) { $('#ghStatus').innerHTML = esc(e.message); return; }
   $('#ghStatus').innerHTML = `<div class="row">
     ${st.git ? '<span class="chip ok">Git instalado</span>' : '<span class="chip bad">Git no instalado</span> <button class="ghost sm" data-install="git">Instalar Git</button>'}
     ${st.gh ? (st.auth ? `<span class="chip ok">GitHub conectado${st.user ? ' · ' + esc(st.user) : ''}</span>` : '<span class="chip warn">GitHub CLI sin sesión</span> <button class="ghost sm" id="ghLogin">Iniciar sesión</button>') : '<span class="chip warn">GitHub CLI no instalado</span> <button class="ghost sm" data-install="gh">Instalar gh</button>'}
-    ${st.repo ? `<span class="chip">⎇ ${esc(st.branch)}</span><span class="chip">${esc(st.remote || 'sin remoto')}</span>` : '<span class="chip">No es un repositorio Git</span>'}
+    ${st.repo ? `<span class="chip">⎇ ${esc(st.branch)}</span><span class="chip">${esc(st.remote || 'sin remoto')}</span>` : '<span class="chip">No es un repositorio Git</span>'}${st.gh && st.auth && !st.remote ? '<button class="primary sm" id="ghCreateRepo">Subir este proyecto a GitHub (repo privado)</button>' : ''}
   </div>${st.changes ? `<pre class="out">${esc(st.changes)}</pre>` : st.repo ? '<p class="muted sm">Sin cambios pendientes.</p>' : ''}<p class="muted sm">El trabajo local funciona aunque GitHub esté desconectado. Tus credenciales se quedan en la sesión de gh/Git: nunca se envían al modelo.</p>`;
   if (st.gh && st.auth && st.repo) {
     const [is, prs] = await Promise.all([call('github', { id: p.id, what: 'issues' }).catch((e) => ({ error: e.message })), call('github', { id: p.id, what: 'prs' }).catch((e) => ({ error: e.message }))]);
@@ -488,6 +541,26 @@ async function loadFiles() {
 }
 
 // ---------------- Inicio ----------------
+// ---------------- Tema y color ----------------
+const THEME_KEY = 'kitsu:theme';
+function applyTheme(t) { const r = document.documentElement; r.dataset.theme = t.theme || 'dark'; r.dataset.accent = t.accent || 'fox'; }
+function getTheme() { try { return JSON.parse(localStorage.getItem(THEME_KEY)) || {}; } catch (e) { return {}; } }
+function setTheme(p) { const t = { ...getTheme(), ...p }; try { localStorage.setItem(THEME_KEY, JSON.stringify(t)); } catch (e) {} applyTheme(t); renderThemePop(); }
+applyTheme(getTheme());
+const ACCENTS = [['fox', '#ff8a3d'], ['violet', '#8b6cff'], ['blue', '#2f86ff'], ['green', '#18b97f'], ['pink', '#e94c9a'], ['mono', 'linear-gradient(135deg,#fff 50%,#111 50%)']];
+function renderThemePop() {
+  const pop = $('#themePop'); if (!pop || pop.hidden) return;
+  const t = getTheme();
+  pop.innerHTML = `<h4>Tema</h4><div class="opts">${[['dark', '🌙 Oscuro'], ['light', '☀️ Claro'], ['black', '⚫ Negro']].map(([k, l]) => `<button data-th="${k}" class="${(t.theme || 'dark') === k ? 'on' : ''}">${l}</button>`).join('')}</div><h4>Color</h4><div class="sw">${ACCENTS.map(([k, c]) => `<i data-ac="${k}" title="${k}" style="background:${c}" class="${(t.accent || 'fox') === k ? 'on' : ''}"></i>`).join('')}</div>`;
+}
+document.addEventListener('click', (e) => {
+  if (e.target.closest('#themeBtn')) { const pop = $('#themePop'); pop.hidden = !pop.hidden; renderThemePop(); return; }
+  const inside = !!e.target.closest('#themePop');   // antes de volver a pintar el panel
+  const th = e.target.closest('[data-th]'); if (th) setTheme({ theme: th.dataset.th });
+  const ac = e.target.closest('[data-ac]'); if (ac) setTheme({ accent: ac.dataset.ac });
+  if (!inside && $('#themePop')) $('#themePop').hidden = true;
+});
+
 (async function init() {
   let st;
   try { st = await call('init'); } catch (e) { toast(e.message, true); return; }

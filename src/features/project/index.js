@@ -6,6 +6,8 @@ const os = require('os');
 const path = require('path');
 const { spawn } = require('child_process');
 const { createWorkspace, scrub, which } = require('./workspace');
+const { refreshPath } = require('../envpath');
+const { execFile } = require('child_process');
 const agent = require('./agent');
 const models = require('./models');
 const hw = require('./hw');
@@ -17,6 +19,18 @@ const router = require('./router');
 
 const CHAT_SYS = `Eres Kitsu, un asistente experto que trabaja 100 % en local en el PC del usuario. Ayudas con cualquier tarea: escribir y editar textos (correos, informes, guiones, publicaciones), analizar documentos, datos e imágenes, programar y explicar código, traducir, hacer lluvia de ideas, debatir enfoques y enseñar paso a paso.
 Responde en el idioma del usuario (español por defecto), con estructura clara (títulos, listas, tablas en Markdown y bloques de código cuando ayuden). Sé completo pero sin relleno. Si usas los archivos del proyecto, di de cuál sale la información. Si no sabes algo, dilo.`;
+
+const DESIGN_SYS = `
+
+MODO DISEÑO: el usuario quiere un diseño visual (logo, póster, tarjeta, página web, interfaz, banner, infografía…).
+- Entrega UN SOLO documento HTML completo y autocontenido dentro de un bloque \`\`\`html … \`\`\`.
+- Todo en línea: CSS en <style>, gráficos y logos como <svg> dibujados a mano. Sin JavaScript, sin imágenes externas, sin fuentes web ni enlaces a CDN.
+- Calidad profesional: composición equilibrada, jerarquía tipográfica clara (font-family del sistema: 'Segoe UI', system-ui, sans-serif), paleta armónica de 3-5 colores, buen espaciado, esquinas y sombras suaves, adaptable a pantallas pequeñas. Usa animaciones CSS sutiles si aportan.
+- Usa textos reales y coherentes con lo pedido (nada de lorem ipsum).
+- Después del bloque, en 2-3 frases: la idea del diseño, la paleta usada y 2 variaciones que puedes hacer.`;
+const CREATIVE_SYS = `
+
+MODO CREATIVO: sé original, sorprendente y concreto. Evita los clichés, da voz y ritmo, usa imágenes sensoriales. Si piden ideas, da variedad real (distintos enfoques y tonos) con un título corto para cada una. Ofrece al final una o dos direcciones para seguir.`;
 
 module.exports = function createProject(ctx) {
   // ctx: dataDir, send(ev), getConfig(), setConfig(patch), isGaming(), ensureOllama(), pickFolder(), pickFiles(), openPath(p), openExternal(u), notify(t,b), say(t), pythonExe()
@@ -131,7 +145,10 @@ module.exports = function createProject(ctx) {
         const pl = await plan(modelName, mode === 'agent' ? 16384 : 8192);
         emit({ type: 'plan', projectId, model: modelName, numCtx: pl.numCtx, fit: pl.fit.label, where: pl.fit.where, warn: pl.warn, client: 'Kitsu Agente', location: 'local · 127.0.0.1:11434' });
         if (mode === 'agent') result = await runAgent(p, t, text, att, pl, { reviewer: reviewer !== undefined ? reviewer : (p.reviewer || c.projReviewer), think: think !== undefined ? think : !!c.projThink, abort });
-        else result = await runChat(p, t, text, att, pl, { think: think !== undefined ? think : !!c.projThink, web: !!web && c.projWeb !== false, abort });
+        else {
+          const style = routeInfo ? routeInfo.route : router.classify(text, { attachments: att }).route;
+          result = await runChat(p, t, text, att, pl, { think: think !== undefined ? think : !!c.projThink, web: !!web && c.projWeb !== false, abort, style });
+        }
       } catch (e) {
         result = { role: 'assistant', content: 'No pude completar la tarea: ' + (e.message || e), error: true, model: modelName, at: Date.now() };
         emit({ type: 'error', projectId, text: result.content });
@@ -184,7 +201,7 @@ module.exports = function createProject(ctx) {
     return { role: 'assistant', content, report: { ...report, transcript: undefined }, model: pl.model.name, at: Date.now() };
   }
 
-  async function runChat(p, t, text, att, pl, { think, web, abort }) {
+  async function runChat(p, t, text, att, pl, { think, web, abort, style }) {
     const budgetChars = Math.floor(pl.numCtx * 3.2 * 0.55);
     const kdocs = store.knowledgeDocs(p.id).filter((d) => d.text);
     const attDocs = att.filter((a) => a.text);
@@ -200,7 +217,8 @@ module.exports = function createProject(ctx) {
       } catch (e) { emit({ type: 'note', projectId: p.id, text: 'No pude buscar en internet: ' + e.message }); }
     }
     const ctxParts = knowledge.select(attDocs.concat(kdocs), text, budgetChars);
-    const sys = [{ role: 'system', content: CHAT_SYS + (p.instructions ? '\n\nInstrucciones del proyecto "' + p.name + '": ' + p.instructions : '') }];
+    const extra = style === 'design' ? DESIGN_SYS : style === 'creative' ? CREATIVE_SYS : '';
+    const sys = [{ role: 'system', content: CHAT_SYS + extra + (p.instructions ? '\n\nInstrucciones del proyecto "' + p.name + '": ' + p.instructions : '') }];
     if (ctxParts.length) sys.push({ role: 'system', content: 'Información de los archivos del proyecto y adjuntos:\n\n' + ctxParts.map((c) => `### ${c.doc}\n${c.text}`).join('\n\n') });
     const prev = t.messages.slice(0, -1).slice(-12).map((m) => ({ role: m.role, content: String(m.report ? m.report.summary : m.content).slice(0, 4000) }));
     const user = { role: 'user', content: text };
@@ -211,7 +229,7 @@ module.exports = function createProject(ctx) {
       else note = `\n\n(Nota de Kitsu: adjuntaste ${images.length} imagen(es), pero ${pl.model.name} no tiene visión. Descarga un modelo con visión, p. ej. qwen2.5vl:7b, para analizarlas.)`;
     }
     for (const a of att) if (a.error) note += `\n(No pude leer ${a.name}: ${a.error})`;
-    const body = { model: pl.model.name, messages: [...sys, ...prev, user], keep_alive: pl.keepAlive, options: { temperature: 0.5, num_ctx: pl.numCtx, num_predict: 4096, ...(pl.numThread ? { num_thread: pl.numThread } : {}) } };
+    const body = { model: pl.model.name, messages: [...sys, ...prev, user], keep_alive: pl.keepAlive, options: { temperature: style === 'creative' ? 0.9 : style === 'design' ? 0.7 : 0.5, num_ctx: style === 'design' ? Math.max(pl.numCtx, 8192) : pl.numCtx, num_predict: style === 'design' ? 8192 : 4096, ...(pl.numThread ? { num_thread: pl.numThread } : {}) } };
     if (pl.model.thinking) body.think = /gpt-oss/.test(pl.model.name) ? (think ? 'medium' : 'low') : !!think;
     const t0 = Date.now();
     emit({ type: 'chat-start', projectId: p.id, model: pl.model.name, sources: [...new Set(ctxParts.map((c) => c.doc))] });
@@ -305,6 +323,74 @@ module.exports = function createProject(ctx) {
     return true;
   }
 
+  // ---------- Cuenta de GitHub (como un asistente conectado): sesión, repos, clonar, crear ----------
+  function ghRun(args, { cwd, timeout = 60000 } = {}) {
+    refreshPath();
+    const gh = which('gh');
+    if (!gh) return Promise.resolve({ code: -1, out: '', missing: true });
+    return new Promise((res) => execFile(gh, args, { cwd: cwd || os.homedir(), windowsHide: true, timeout, maxBuffer: 32 * 1024 * 1024, encoding: 'utf8', env: { ...process.env, GH_PROMPT_DISABLED: '1', GIT_TERMINAL_PROMPT: '0', NO_COLOR: '1' } },
+      (err, out, errOut) => res({ code: err ? (typeof err.code === 'number' ? err.code : 1) : 0, out: String(out || ''), err: scrub(String(errOut || '')) })));
+  }
+  async function ghAccount() {
+    refreshPath();
+    const st = { gh: !!which('gh'), git: !!which('git'), auth: false, user: null };
+    if (!st.gh) return st;
+    const u = await ghRun(['api', 'user', '--jq', '{login: .login, name: .name, avatar: .avatar_url, url: .html_url, repos: (.public_repos + (.total_private_repos // 0))}'], { timeout: 20000 });
+    if (u.code === 0) { try { st.user = JSON.parse(u.out); st.auth = true; } catch (e) {} }
+    return st;
+  }
+  async function ghRepos({ query = '' } = {}) {
+    const r = await ghRun(['api', '--paginate', 'user/repos?per_page=100&sort=updated&affiliation=owner,collaborator,organization_member', '--jq', '.[] | {name: .name, nameWithOwner: .full_name, description: .description, visibility: (if .private then "PRIVATE" else "PUBLIC" end), updatedAt: .pushed_at, url: .html_url, language: .language, isFork: .fork}']);
+    if (r.code !== 0) throw new Error(r.missing ? 'GitHub CLI no está instalado.' : (r.err || 'No pude listar tus repositorios').split('\n')[0]);
+    let list = r.out.split(/\r?\n/).filter(Boolean).map((l) => { try { return JSON.parse(l); } catch (e) { return null; } }).filter(Boolean);
+    const projects = store.list();
+    list = list.map((x) => ({ ...x, project: (projects.find((p) => p.repo === x.nameWithOwner) || {}).id || '' }));
+    if (query) { const q = query.toLowerCase(); list = list.filter((x) => (x.nameWithOwner + ' ' + (x.description || '')).toLowerCase().includes(q)); }
+    return list;
+  }
+  async function ghClone({ repo }) {
+    if (!/^[\w.-]+\/[\w.-]+$/.test(repo || '')) throw new Error('Repositorio no válido');
+    const base = cfg().ghCloneDir || path.join(os.homedir(), 'Documents', 'GitHub');
+    fs.mkdirSync(base, { recursive: true });
+    let dest = path.join(base, repo.split('/')[1]);
+    const existing = store.list().find((p) => p.repo === repo && p.folder && fs.existsSync(p.folder));
+    if (existing) return existing;
+    if (!fs.existsSync(dest)) {
+      emit({ type: 'gh-progress', text: 'Clonando ' + repo + ' en ' + dest + '…' });
+      const r = await ghRun(['repo', 'clone', repo, dest], { timeout: 900000 });
+      if (r.code !== 0) throw new Error('No pude clonar: ' + (r.err || '').split('\n').slice(-2).join(' '));
+    }
+    const p = store.create({ name: repo.split('/')[1], folder: dest });
+    return store.update(p.id, { repo });
+  }
+  async function ghCreateRepo({ id, name, isPrivate = true }) {
+    const p = store.get(id); if (!p || !p.folder) throw new Error('El proyecto necesita una carpeta.');
+    const nm = (name || path.basename(p.folder)).replace(/[^\w.-]+/g, '-');
+    const ok = await confirm({ kind: 'remote', title: 'Crear repositorio en GitHub', detail: `${nm} (${isPrivate ? 'privado' : 'público'}) con el contenido de ${p.folder}` });
+    if (!ok) return false;
+    if (!fs.existsSync(path.join(p.folder, '.git'))) {
+      const ws = createWorkspace(p.folder, {});
+      await ws.execShell('git init -b main && git add -A && git commit -m "Primer commit"', 120, { quiet: true });
+    }
+    const r = await ghRun(['repo', 'create', nm, isPrivate ? '--private' : '--public', '--source', '.', '--push'], { cwd: p.folder, timeout: 600000 });
+    if (r.code !== 0) throw new Error((r.err || 'No pude crear el repositorio').split('\n')[0]);
+    const who = await ghAccount();
+    store.update(p.id, { repo: (who.user ? who.user.login : '') + '/' + nm });
+    return { ok: true, url: r.out.trim() };
+  }
+  function ghLogin() {
+    refreshPath();
+    if (!which('gh')) throw new Error('Instala primero GitHub CLI (botón Instalar gh).');
+    openTerminal(os.homedir(), 'gh auth login --web --git-protocol https --hostname github.com && gh auth setup-git', 'Conectar Kitsu con GitHub');
+    return true;
+  }
+  async function saveDesign({ html, name }) {
+    const f = ctx.saveFile ? await ctx.saveFile((name || 'diseño-kitsu') + '.html') : '';
+    if (!f) return '';
+    fs.writeFileSync(f, String(html || ''), 'utf8');
+    return f;
+  }
+
   // ---------- Claude Code con un modelo local (opcional) ----------
   function claudeCodeInfo() { return { installed: !!which('claude'), ollama: true }; }
   async function launchClaudeCode(projectId, model) {
@@ -359,6 +445,9 @@ module.exports = function createProject(ctx) {
     addKnowledge: async ({ id, paths }) => { const out = []; for (const f of paths || []) { const d = await knowledge.extract(f, { python: ctx.pythonExe && ctx.pythonExe() }); store.addKnowledge(id, d); out.push({ name: d.name, error: d.error || '', chars: (d.text || '').length }); } return out; },
     removeKnowledge: ({ id, kid }) => { store.removeKnowledge(id, kid); return true; },
     github: ({ id, what, arg }) => github(id, what, arg),
+    ghAccount: () => ghAccount(), ghRepos: (a) => ghRepos(a), ghClone: (a) => ghClone(a), ghCreateRepo: (a) => ghCreateRepo(a), ghLogin: () => ghLogin(),
+    saveDesign: (a) => saveDesign(a),
+    ensureDefault: () => { let p = store.list().find((x) => x.isDefault); if (!p) { p = store.create({ name: 'Chat rápido' }); p = store.update(p.id, { isDefault: true }); } return p; },
     installTool: ({ which: w }) => installTool(w),
     claudeCode: ({ id, model }) => launchClaudeCode(id, model),
     openExternal: ({ url }) => { if (/^https?:\/\//i.test(url || '') && ctx.openExternal) ctx.openExternal(url); return true; },
