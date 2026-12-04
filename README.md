@@ -3,7 +3,7 @@
 <img src="assets/readme/banner.svg" alt="Kitsu — tu zorrito de escritorio con IA 100 % local" width="100%">
 
 <p>
-  <a href="https://github.com/RFC12/kitsu/releases/latest"><img alt="Descargar" src="https://img.shields.io/github/v/release/RFC12/kitsu?label=descargar&style=for-the-badge&color=ff8a3d&labelColor=12151f"></a>
+  <a href="https://github.com/RFC12/kitsu/releases/latest/download/Kitsu-Instalador.exe"><img alt="Descargar" src="https://img.shields.io/github/v/release/RFC12/kitsu?label=descargar&style=for-the-badge&color=ff8a3d&labelColor=12151f&logo=windows&logoColor=white"></a>
   <img alt="Windows" src="https://img.shields.io/badge/Windows-10%20%7C%2011-4aa3ff?style=for-the-badge&labelColor=12151f">
   <img alt="IA local" src="https://img.shields.io/badge/IA-100%25%20local-3ccf91?style=for-the-badge&labelColor=12151f">
   <img alt="Ollama" src="https://img.shields.io/badge/Ollama-Qwen%20%C2%B7%20DeepSeek%20%C2%B7%20GLM-9b7bff?style=for-the-badge&labelColor=12151f">
@@ -15,6 +15,31 @@ programa contigo y vive feliz en una esquina de tu pantalla.*
 <img src="assets/readme/divider.svg" alt="" width="100%">
 
 </div>
+
+## ⬇️ Descargar e instalar
+
+| | Enlace | Para qué |
+|---|---|---|
+| 🦊 | **[Kitsu-Instalador.exe](https://github.com/RFC12/kitsu/releases/latest/download/Kitsu-Instalador.exe)** | Instala o actualiza Kitsu (acceso directo, inicio con Windows y actualizaciones automáticas) |
+| 📦 | [Kitsu-Portable.exe](https://github.com/RFC12/kitsu/releases/latest/download/Kitsu-Portable.exe) | Se abre directo, sin instalar |
+| 🗂️ | [Todas las versiones](https://github.com/RFC12/kitsu/releases) | Notas de cada versión y archivos anteriores |
+
+1. Descarga y abre **Kitsu-Instalador.exe** (si Windows SmartScreen avisa, pulsa *Más información → Ejecutar de todas formas*; el instalador no está firmado).
+2. Si Kitsu ya estaba instalado, el instalador lo **actualiza conservando tus datos**.
+3. Al terminar se abre el **🧰 asistente**: revisa tus discos, RAM y GPU y te instala con un clic lo que falte (**Ollama**, el **modelo recomendado para tu PC**, motor de transcripción, Git…).
+4. ¿Reinstalar desde cero? Vuelve a descargar el instalador de este mismo enlace: siempre apunta a la última versión.
+
+<details><summary>Compilar desde el código</summary>
+
+Requiere Node.js 22 y (para la voz) .NET 8 SDK. Doble clic en `CONSTRUIR-EXE.bat`, o:
+
+```bat
+npm install
+dotnet publish native\kitsu-stt\kitsu-stt.csproj -c Release -o native\kitsu-stt\out
+npx electron-builder --win portable nsis --x64
+```
+Las versiones nuevas se publican solas: GitHub Actions compila y sube el instalador a **Releases** (pestaña *Actions → Release de Kitsu → Run workflow*, o al subir una etiqueta `vX.Y.Z`). `npm test` ejecuta las pruebas.
+</details>
 
 ## ✨ ¿Qué es Kitsu?
 

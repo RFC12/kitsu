@@ -38,3 +38,14 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
         run: npx electron-builder --win portable nsis --x64 --publish always
+
+      - name: Enlaces de descarga permanentes (siempre la última versión)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: pwsh
+        run: |
+          $v = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          Copy-Item "dist/Kitsu-Instalador-$v.exe" "dist/Kitsu-Instalador.exe"
+          Copy-Item "dist/Kitsu-Portable-$v.exe" "dist/Kitsu-Portable.exe"
+          Get-FileHash "dist/Kitsu-Instalador-$v.exe","dist/Kitsu-Portable-$v.exe" -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  $(Split-Path $_.Path -Leaf)" } | Set-Content dist/SHA256SUMS.txt
+          gh release upload "v$v" dist/Kitsu-Instalador.exe dist/Kitsu-Portable.exe dist/SHA256SUMS.txt --clobber
