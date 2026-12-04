@@ -1,0 +1,23 @@
+# Pone el título y las notas profesionales a una release ya publicada.
+name: Notas de la release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Etiqueta (p. ej. v4.24.1)'
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  notes:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Actualizar título y notas
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag }}
+        run: gh release edit "$TAG" --title "Kitsu $TAG" --notes-file build/release-notes.md

@@ -49,3 +49,4 @@ jobs:
           Copy-Item "dist/Kitsu-Portable-$v.exe" "dist/Kitsu-Portable.exe"
           Get-FileHash "dist/Kitsu-Instalador-$v.exe","dist/Kitsu-Portable-$v.exe" -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  $(Split-Path $_.Path -Leaf)" } | Set-Content dist/SHA256SUMS.txt
           gh release upload "v$v" dist/Kitsu-Instalador.exe dist/Kitsu-Portable.exe dist/SHA256SUMS.txt --clobber
+          gh release edit "v$v" --title "Kitsu v$v" --notes-file build/release-notes.md --latest
