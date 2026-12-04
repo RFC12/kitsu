@@ -1,4 +1,4 @@
-<p align="center"><img src="https://raw.githubusercontent.com/RFC12/kitsu/main/assets/readme/banner.svg" alt="Kitsu" width="100%"></p>
+<p align="center"><picture><source media="(max-width: 700px)" srcset="https://raw.githubusercontent.com/RFC12/kitsu/main/assets/readme/banner-mobile.svg"><img src="https://raw.githubusercontent.com/RFC12/kitsu/main/assets/readme/banner.svg" alt="Kitsu" width="100%"></picture></p>
 
 ## ⬇️ Descargar
 

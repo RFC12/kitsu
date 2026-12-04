@@ -1,16 +1,18 @@
 <div align="center">
 
-<img src="assets/readme/banner.svg" alt="Kitsu — tu zorrito de escritorio con IA 100 % local" width="100%">
+<picture>
+  <source media="(max-width: 700px)" srcset="assets/readme/banner-mobile.svg">
+  <img src="assets/readme/banner.svg" alt="Kitsu — tu zorrito de escritorio con IA 100 % local" width="100%">
+</picture>
 
-<p>
-  <a href="https://github.com/RFC12/kitsu/releases/latest/download/Kitsu-Instalador.exe"><img alt="Descargar" src="https://img.shields.io/github/v/release/RFC12/kitsu?label=descargar&style=for-the-badge&color=ff8a3d&labelColor=12151f&logo=windows&logoColor=white"></a>
-  <img alt="Windows" src="https://img.shields.io/badge/Windows-10%20%7C%2011-4aa3ff?style=for-the-badge&labelColor=12151f">
-  <img alt="IA local" src="https://img.shields.io/badge/IA-100%25%20local-3ccf91?style=for-the-badge&labelColor=12151f">
-  <img alt="Ollama" src="https://img.shields.io/badge/Ollama-Qwen%20%C2%B7%20DeepSeek%20%C2%B7%20GLM-9b7bff?style=for-the-badge&labelColor=12151f">
-</p>
+<a href="https://github.com/RFC12/kitsu/releases/latest/download/Kitsu-Instalador.exe"><img src="assets/readme/btn-descargar.svg" alt="Descargar Kitsu para Windows" width="340"></a>
 
-*Un compañero de escritorio para Windows que organiza tus archivos, entiende lo que le pides,
-programa contigo y vive feliz en una esquina de tu pantalla.*
+<a href="https://github.com/RFC12/kitsu/releases/latest"><img alt="Versión" src="https://img.shields.io/github/v/release/RFC12/kitsu?label=versi%C3%B3n&style=flat-square&color=ff8a3d&labelColor=12151f"></a>
+<img alt="Windows 10/11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-4aa3ff?style=flat-square&labelColor=12151f">
+<img alt="IA 100% local" src="https://img.shields.io/badge/IA-100%25%20local-3ccf91?style=flat-square&labelColor=12151f">
+<img alt="Ollama" src="https://img.shields.io/badge/Ollama-Qwen%20·%20DeepSeek%20·%20GLM-9b7bff?style=flat-square&labelColor=12151f">
+
+*Organiza tus archivos, entiende lo que le pides, programa contigo y vive en una esquina de tu pantalla.*
 
 <img src="assets/readme/divider.svg" alt="" width="100%">
 
@@ -18,27 +20,37 @@ programa contigo y vive feliz en una esquina de tu pantalla.*
 
 ## ⬇️ Descargar e instalar
 
-| | Enlace | Para qué |
-|---|---|---|
-| 🦊 | **[Kitsu-Instalador.exe](https://github.com/RFC12/kitsu/releases/latest/download/Kitsu-Instalador.exe)** | Instala o actualiza Kitsu (acceso directo, inicio con Windows y actualizaciones automáticas) |
-| 📦 | [Kitsu-Portable.exe](https://github.com/RFC12/kitsu/releases/latest/download/Kitsu-Portable.exe) | Se abre directo, sin instalar |
-| 🗂️ | [Todas las versiones](https://github.com/RFC12/kitsu/releases) | Notas de cada versión y archivos anteriores |
+- 🦊 **[Kitsu-Instalador.exe](https://github.com/RFC12/kitsu/releases/latest/download/Kitsu-Instalador.exe)** — instala o actualiza (acceso directo, inicio con Windows y actualizaciones automáticas).
+- 📦 **[Kitsu-Portable.exe](https://github.com/RFC12/kitsu/releases/latest/download/Kitsu-Portable.exe)** — se abre directo, sin instalar.
+- 🗂️ **[Todas las versiones](https://github.com/RFC12/kitsu/releases)** — notas y archivos anteriores.
 
-1. Descarga y abre **Kitsu-Instalador.exe** (si Windows SmartScreen avisa, pulsa *Más información → Ejecutar de todas formas*; el instalador no está firmado).
-2. Si Kitsu ya estaba instalado, el instalador lo **actualiza conservando tus datos**.
-3. Al terminar se abre el **🧰 asistente**: revisa tus discos, RAM y GPU y te instala con un clic lo que falte (**Ollama**, el **modelo recomendado para tu PC**, motor de transcripción, Git…).
-4. ¿Reinstalar desde cero? Vuelve a descargar el instalador de este mismo enlace: siempre apunta a la última versión.
+**Pasos**
+1. Abre **Kitsu-Instalador.exe**. Si SmartScreen avisa: *Más información → Ejecutar de todas formas* (no está firmado).
+2. Si ya tenías Kitsu, se **actualiza conservando tus datos**.
+3. Al terminar se abre el **🧰 asistente**: revisa discos, RAM y GPU e instala con un clic lo que falte (**Ollama**, el **modelo para tu PC**, transcripción, Git…).
+4. ¿Reinstalar desde cero? Usa el mismo enlace: siempre es la última versión.
 
-<details><summary>Compilar desde el código</summary>
+<details>
+<summary><b>Compilar desde el código</b></summary>
 
-Requiere Node.js 22 y (para la voz) .NET 8 SDK. Doble clic en `CONSTRUIR-EXE.bat`, o:
+Requiere **Node.js 22**, **Windows 10/11 x64** y (solo para la voz) **.NET 8 SDK**.
+
+```bat
+git clone https://github.com/RFC12/kitsu.git
+cd kitsu
+CONSTRUIR-EXE.bat
+```
+
+O paso a paso:
 
 ```bat
 npm install
-dotnet publish native\kitsu-stt\kitsu-stt.csproj -c Release -o native\kitsu-stt\out
-npx electron-builder --win portable nsis --x64
+npm test
+npx electron-builder --win nsis
 ```
-Las versiones nuevas se publican solas: GitHub Actions compila y sube el instalador a **Releases** (pestaña *Actions → Release de Kitsu → Run workflow*, o al subir una etiqueta `vX.Y.Z`). `npm test` ejecuta las pruebas.
+
+Para probar sin compilar: `PROBAR-SIN-EXE.bat`.
+Las versiones se publican solas con GitHub Actions (*Actions → Release de Kitsu → Run workflow*).
 </details>
 
 ## ✨ ¿Qué es Kitsu?
@@ -105,41 +117,13 @@ quita muros "Ad-Blocker Detected", te escucha por voz y conversa contigo, todo d
 
 ---
 
-## 🚀 Cómo compilar
-
-> Kitsu se compila en tu propio PC. No se distribuye `.exe` por seguridad; tú generas el tuyo.
-
-**Requisitos:**
-- **Windows 10/11** (x64)
-- **[Node.js](https://nodejs.org)** (LTS)
-- **[.NET SDK 8+](https://dotnet.microsoft.com/download)** — opcional, solo para la voz por micrófono
-- **[Ollama](https://ollama.com/download/windows)** con un modelo: `ollama pull qwen3:4b`
-
-**Pasos:**
-```bat
-:: 1) Clona o descarga este repositorio
-git clone https://github.com/RFC12/kitsu.git
-cd kitsu
-
-:: 2) Ejecuta el script de compilación (hace npm install, compila la voz y crea el .exe)
-CONSTRUIR-EXE.bat
-```
-Al terminar, en la carpeta `dist/` tendrás:
-- **Kitsu-Portable-x.y.z.exe** — se abre directo, sin instalar.
-- **Kitsu-Instalador-x.y.z.exe** — instala con acceso directo.
-
-Para **probar sin compilar** (modo desarrollo): `PROBAR-SIN-EXE.bat`.
-
----
-
 ## 🗂️ Estructura del proyecto
 
-| Carpeta | Qué contiene |
-|---|---|
-| `src/` | Proceso principal de Electron, ventana del zorro, dock de chat, organizadores |
-| `src/features/` | Módulos: `brain` (Ollama), `watcher` (archivos), `voice`, `system`, `memory`, `adblock`, `desktop/` (fences)… |
-| `extension/` | Extensión de navegador (envía páginas a Kitsu + quita-muros anti-adblock) |
-| `native/kitsu-stt/` | Ayudante de voz nativo en C#/.NET (reconocimiento WinRT) |
+- **`src/`** — proceso principal de Electron, ventana del zorro, chat y organizadores.
+- **`src/features/`** — módulos: `brain` (Ollama), `project` (modo Proyecto), `watcher`, `voice`, `system`, `memory`, `adblock`, `desktop/`…
+- **`extension/`** — extensión de navegador (envía páginas a Kitsu y quita muros anti-adblock).
+- **`native/kitsu-stt/`** — ayudante de voz nativo en C#/.NET (WinRT).
+- **`test/`** — pruebas (`npm test`).
 
 ---
 

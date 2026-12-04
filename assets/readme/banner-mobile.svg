@@ -1,0 +1,93 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="880" viewBox="0 0 720 880" role="img" aria-label="Kitsu — tu zorrito de escritorio con IA 100 % local">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0b0d12"/><stop offset=".55" stop-color="#121521"/><stop offset="1" stop-color="#1b1220"/>
+    </linearGradient>
+    <radialGradient id="glowA" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#ff8a3d" stop-opacity=".55"/><stop offset="1" stop-color="#ff8a3d" stop-opacity="0"/></radialGradient>
+    <radialGradient id="glowB" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#8b6cff" stop-opacity=".45"/><stop offset="1" stop-color="#8b6cff" stop-opacity="0"/></radialGradient>
+    <linearGradient id="title" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#ffd2a8"/><stop offset=".5" stop-color="#ff8a3d"/><stop offset="1" stop-color="#ffd2a8"/>
+      <animateTransform attributeName="gradientTransform" type="translate" values="-1 0;1 0;-1 0" dur="7s" repeatCount="indefinite"/>
+    </linearGradient>
+    <linearGradient id="fur" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffb36b"/><stop offset="1" stop-color="#ff6a1a"/></linearGradient>
+    <linearGradient id="line" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ff8a3d" stop-opacity="0"/><stop offset=".5" stop-color="#ff8a3d"/><stop offset="1" stop-color="#8b6cff" stop-opacity="0"/></linearGradient>
+    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M40 0H0V40" fill="none" stroke="#ffffff" stroke-opacity=".045" stroke-width="1"/>
+      <animateTransform attributeName="patternTransform" type="translate" values="0 0;40 40" dur="12s" repeatCount="indefinite"/>
+    </pattern>
+    <clipPath id="type"><rect x="40" y="640" height="48" width="0"><animate attributeName="width" values="0;640;640;0" keyTimes="0;.35;.85;1" dur="6s" repeatCount="indefinite"/></rect></clipPath>
+    <filter id="soft" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="6"/></filter>
+    <style>
+      .t { font-family: 'Segoe UI', 'Helvetica Neue', Arial, sans-serif; }
+      .m { font-family: 'Cascadia Code', Consolas, 'SFMono-Regular', Menlo, monospace; }
+      .float { animation: float 6s ease-in-out infinite; transform-origin: 300px 190px; }
+      @keyframes float { 50% { transform: translateY(-10px); } }
+      .eye { animation: blink 5s infinite; transform-box: fill-box; transform-origin: center; }
+      @keyframes blink { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(.1); } }
+      .tail { animation: wag 3s ease-in-out infinite; transform-origin: 360px 260px; }
+      @keyframes wag { 50% { transform: rotate(9deg); } }
+      .p { animation: rise linear infinite; }
+      @keyframes rise { from { transform: translateY(0); opacity: 0; } 15% { opacity: .9; } to { transform: translateY(-340px); opacity: 0; } }
+      .chip { animation: pop .8s ease-out both; }
+      @keyframes pop { from { opacity: 0; transform: translateY(8px); } }
+      .ring { animation: pulse 3.2s ease-out infinite; transform-origin: 300px 190px; }
+      @keyframes pulse { from { transform: scale(.8); opacity: .55; } to { transform: scale(1.5); opacity: 0; } }
+      .cursor { animation: cur 1s steps(1) infinite; }
+      @keyframes cur { 50% { opacity: 0; } }
+    </style>
+  </defs>
+  <rect width="720" height="880" rx="28" fill="url(#bg)"/>
+  <rect width="720" height="880" rx="28" fill="url(#grid)"/>
+  <ellipse cx="360" cy="230" rx="300" ry="240" fill="url(#glowA)"><animate attributeName="rx" values="280;330;280" dur="9s" repeatCount="indefinite"/></ellipse>
+  <ellipse cx="600" cy="760" rx="260" ry="200" fill="url(#glowB)"><animate attributeName="cy" values="740;800;740" dur="11s" repeatCount="indefinite"/></ellipse>
+  <g transform="translate(0,500) scale(.6,1.3)"><!-- partículas -->
+  <g fill="#ffb36b">
+    <circle class="p" cx="120" cy="380" r="2" style="animation-duration:9s"/>
+    <circle class="p" cx="230" cy="390" r="1.5" style="animation-duration:11s;animation-delay:2s"/>
+    <circle class="p" cx="470" cy="385" r="2.5" style="animation-duration:8s;animation-delay:1s"/>
+    <circle class="p" cx="700" cy="395" r="1.5" style="animation-duration:12s;animation-delay:4s"/>
+    <circle class="p" cx="860" cy="385" r="2" style="animation-duration:10s;animation-delay:3s"/>
+    <circle class="p" cx="1040" cy="390" r="1.5" style="animation-duration:9s;animation-delay:5s"/>
+    <circle class="p" cx="1130" cy="385" r="2.5" style="animation-duration:13s;animation-delay:1.5s"/>
+  </g>
+  <g fill="#a993ff">
+    <circle class="p" cx="350" cy="390" r="1.5" style="animation-duration:10s;animation-delay:6s"/>
+    <circle class="p" cx="620" cy="390" r="2" style="animation-duration:14s;animation-delay:2.5s"/>
+    <circle class="p" cx="960" cy="395" r="1.5" style="animation-duration:11s;animation-delay:7s"/>
+  </g>
+
+  </g>
+  <g transform="translate(45,10) scale(1.05)"><!-- zorro geométrico -->
+  <circle class="ring" cx="300" cy="190" r="110" fill="none" stroke="#ff8a3d" stroke-width="2"/>
+  <circle class="ring" cx="300" cy="190" r="110" fill="none" stroke="#8b6cff" stroke-width="1.5" style="animation-delay:1.6s"/>
+  <g class="float">
+    <ellipse cx="300" cy="300" rx="80" ry="10" fill="#000" opacity=".35" filter="url(#soft)"/>
+    <path class="tail" d="M352 250 C 420 240, 430 175, 395 150 C 405 195, 380 225, 345 232 Z" fill="url(#fur)"/>
+    <path class="tail" d="M395 150 C 410 165, 412 182, 404 196 C 396 180, 392 165, 395 150 Z" fill="#fff4ea"/>
+    <path d="M300 268 C 255 268, 232 245, 240 210 L 360 210 C 368 245, 345 268, 300 268 Z" fill="url(#fur)"/>
+    <path d="M222 92 L 250 160 L 205 150 Z" fill="url(#fur)"/>
+    <path d="M378 92 L 395 150 L 350 160 Z" fill="url(#fur)"/>
+    <path d="M226 108 L 243 150 L 216 145 Z" fill="#3a1d10"/>
+    <path d="M374 108 L 384 145 L 357 150 Z" fill="#3a1d10"/>
+    <path d="M300 128 C 360 128, 398 150, 398 186 C 398 222, 352 246, 300 246 C 248 246, 202 222, 202 186 C 202 150, 240 128, 300 128 Z" fill="url(#fur)"/>
+    <path d="M300 246 C 262 246, 228 226, 222 196 C 250 204, 278 214, 300 236 C 322 214, 350 204, 378 196 C 372 226, 338 246, 300 246 Z" fill="#fff4ea"/>
+    <ellipse class="eye" cx="265" cy="185" rx="9" ry="11" fill="#1b1310"/>
+    <ellipse class="eye" cx="335" cy="185" rx="9" ry="11" fill="#1b1310"/>
+    <circle cx="268" cy="181" r="3" fill="#fff"/><circle cx="338" cy="181" r="3" fill="#fff"/>
+    <ellipse cx="300" cy="218" rx="7" ry="5" fill="#1b1310"/>
+    <ellipse cx="246" cy="208" rx="10" ry="6" fill="#ff7a9a" opacity=".45"/><ellipse cx="354" cy="208" rx="10" ry="6" fill="#ff7a9a" opacity=".45"/>
+  </g>
+
+  </g>
+  <text x="360" y="470" text-anchor="middle" class="t" font-size="120" font-weight="800" fill="url(#title)" letter-spacing="-3">Kitsu</text>
+  <text x="360" y="530" text-anchor="middle" class="t" font-size="34" font-weight="600" fill="#e9ecf4">Tu zorrito de escritorio</text>
+  <text x="360" y="574" text-anchor="middle" class="t" font-size="34" font-weight="600" fill="#e9ecf4">con IA <tspan fill="#ffb36b">100 % local</tspan></text>
+  <text x="360" y="616" text-anchor="middle" class="t" font-size="22" fill="#8f97ab">Gratis · privado · sin nube · con Ollama</text>
+  <g clip-path="url(#type)"><text x="360" y="674" text-anchor="middle" class="m" font-size="22" fill="#c9d1e0"><tspan fill="#ff8a3d">❯</tspan> corrige el fallo · <tspan fill="#3ccf91">npm test ✓</tspan></text></g>
+  <g class="t" font-size="21" font-weight="600" text-anchor="middle">
+    <g class="chip" style="animation-delay:.2s"><rect x="60" y="712" width="290" height="50" rx="25" fill="#ff8a3d" fill-opacity=".14" stroke="#ff8a3d" stroke-opacity=".5"/><text x="205" y="744" fill="#ffb36b">🧑‍💻 Modo Proyecto</text></g>
+    <g class="chip" style="animation-delay:.4s"><rect x="370" y="712" width="290" height="50" rx="25" fill="#ffffff" fill-opacity=".05" stroke="#ffffff" stroke-opacity=".15"/><text x="515" y="744" fill="#dfe3ec">🦙 Ollama</text></g>
+    <g class="chip" style="animation-delay:.6s"><rect x="60" y="776" width="290" height="50" rx="25" fill="#ffffff" fill-opacity=".05" stroke="#ffffff" stroke-opacity=".15"/><text x="205" y="808" fill="#dfe3ec">Qwen · DeepSeek · GLM</text></g>
+    <g class="chip" style="animation-delay:.8s"><rect x="370" y="776" width="290" height="50" rx="25" fill="#3ccf91" fill-opacity=".10" stroke="#3ccf91" stroke-opacity=".45"/><text x="515" y="808" fill="#7ff0bf">🔒 Privado</text></g>
+  </g>
+</svg>

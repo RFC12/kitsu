@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="440" height="84" viewBox="0 0 440 84" role="img" aria-label="Descargar Kitsu para Windows">
+  <defs>
+    <linearGradient id="b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff9a52"/><stop offset="1" stop-color="#ff7a2a"/></linearGradient>
+    <linearGradient id="s" x1="0" x2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".35"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+    <clipPath id="c"><rect x="4" y="4" width="432" height="76" rx="20"/></clipPath>
+  </defs>
+  <rect x="4" y="8" width="432" height="76" rx="20" fill="#000" opacity=".25"/>
+  <rect x="4" y="4" width="432" height="76" rx="20" fill="url(#b)"/>
+  <g clip-path="url(#c)"><rect x="-140" y="0" width="120" height="84" fill="url(#s)" transform="skewX(-20)"><animate attributeName="x" values="-160;560;560" keyTimes="0;.5;1" dur="3.5s" repeatCount="indefinite"/></rect></g>
+  <g transform="translate(34,26)" fill="#1a0f05"><rect width="14" height="14"/><rect x="16" width="14" height="14"/><rect y="16" width="14" height="14"/><rect x="16" y="16" width="14" height="14"/></g>
+  <text x="84" y="40" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="26" font-weight="800" fill="#1a0f05">Descargar Kitsu</text>
+  <text x="84" y="64" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="16" font-weight="600" fill="#3a1d08" opacity=".85">Instalador para Windows 10/11 · gratis</text>
+  <path d="M400 30v18m-8-8 8 8 8-8" stroke="#1a0f05" stroke-width="3.5" fill="none" stroke-linecap="round" stroke-linejoin="round"><animateTransform attributeName="transform" type="translate" values="0 -3;0 3;0 -3" dur="1.6s" repeatCount="indefinite"/></path>
+</svg>
