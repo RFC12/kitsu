@@ -116,6 +116,7 @@ const DEFAULTS = {
   projCtx: 'auto',        // contexto: 'auto' según tu memoria, o un número
   projAlternate: 'auto',  // ejecutar principal y revisor por turnos ('auto' si falta memoria)
   projWeb: true,          // el agente puede buscar guías y documentación en internet
+  setupSeenVersion: '',   // última versión en la que se mostró el asistente de instalación
   freeOnQuit: true,      // al cerrar Kitsu, liberar la GPU (whisper + modelo de Ollama)
   whisperModel: 'small', // modelo de transcripción de ARCHIVOS (tiny/base/small/medium/large)
   whisperLiveModel: 'medium', // modelo para EN VIVO: 'medium' = máxima precisión (tu GPU lo mueve en ~0.2s). 'small'/'base' si el PC es flojo
@@ -659,6 +660,7 @@ function runCommand(raw) {
     const fx = repair.find(text);
     if (fx) { openRepair(fx.id); return { done: true, say: 'Tengo un arreglo para eso: ' + fx.title + ' 🛠️' }; }
   }
+  if (/^(asistente( de instalaci[oó]n)?|requisitos|revisa (los )?componentes|qu[eé] (me )?falta (para kitsu)?)$/i.test(text)) { openSetup(); return { done: true, say: 'Reviso tu equipo y lo que le falta a Kitsu 🧰' }; }
   if (/^(modo (proyecto|desarrollador|programador|dev)|abr(e|ir) (el )?modo (proyecto|desarrollador)|proyectos?|programar|ide)$/i.test(text)) { openProject(); return { done: true, say: 'Abro el modo Proyecto 🧑‍💻 Elige tu carpeta y dime qué hacemos.' }; }
   if ((m = text.match(/^(proyecto|dev|programador)\s*[:,]\s*(.{4,})$/i))) { openProject(m[2]); return { done: true, say: 'Te lo dejo listo en el modo Proyecto 🧑‍💻' }; }
   if (/^(transcrib|transcripci[oó]n|abrir? transcrip|panel de transcrip)/i.test(text)) { openTranscribe(); return { done: true, say: 'Abriendo el panel de transcripción 📝' }; }
@@ -914,6 +916,7 @@ function buildMenu() {
   return Menu.buildFromTemplate([
     { label: '💬 Abrir chat de Kitsu', click: showDock },
     { label: '🧑‍💻 Modo Proyecto (programar y trabajar con IA local)', click: () => openProject() },
+    { label: '🧰 Asistente de instalación y requisitos', click: () => openSetup() },
     { label: '📝 Transcripción (audios y llamadas en vivo)', click: () => openTranscribe() },
     { label: '🌐 Traductor (archivos, PDF, imágenes y capturas)', click: () => openTranslate() },
     { label: '🛠️ Reparar PC (arreglos automáticos)', click: () => openRepair() },
@@ -1237,6 +1240,32 @@ const project = require('./features/project')({
   notify, say: (t) => sendFox('fox:say', t),
   pythonExe: () => (config.whisperPython && fs.existsSync(config.whisperPython)) ? config.whisperPython : path.join(require('os').homedir(), 'kitsu-tools', 'wvenv', 'Scripts', 'python.exe')
 });
+// ================= Asistente de instalación (componentes, discos y requisitos) =================
+let suWin = null;
+const setup = require('./features/setup')({
+  version: () => app.getVersion(), isPackaged: () => app.isPackaged,
+  resourcesDir: () => (app.isPackaged ? process.resourcesPath : path.join(__dirname, '..')),
+  getConfig: () => config, setConfig: (p) => { Object.assign(config, p); saveConfig(); },
+  send: (ev) => { if (suWin && !suWin.isDestroyed()) suWin.webContents.send('su:event', ev); },
+  ensureOllama: () => ensureOllama(), ollamaExe: () => ollamaExe(), notify
+});
+function openSetup() {
+  if (suWin && !suWin.isDestroyed()) { focusWin(suWin); return; }
+  suWin = toolWindow('setup.html', 'Kitsu · Asistente de instalación', 1080, 820, '#0c0e13');
+  suWin.on('closed', () => { suWin = null; });
+}
+ipcMain.handle('su:call', async (_e, req) => {
+  const { method, args } = req || {};
+  try {
+    if (method === 'check') return { ok: true, data: await setup.check() };
+    if (method === 'install') return { ok: true, data: await setup.install(String((args || {}).id || ''), args || {}) };
+    if (method === 'markSeen') return { ok: true, data: setup.markSeen() };
+    throw new Error('Método no permitido');
+  } catch (e) { return { ok: false, error: String((e && e.message) || e) }; }
+});
+ipcMain.on('su:close', () => { if (suWin && !suWin.isDestroyed()) suWin.close(); });
+ipcMain.on('su:minimize', () => { if (suWin && !suWin.isDestroyed()) suWin.minimize(); });
+
 function openProject(task) {
   pjPrefill = task || '';
   if (pjWin && !pjWin.isDestroyed()) { focusWin(pjWin); if (pjPrefill) { pjWin.webContents.send('pj:event', { type: 'prefill', text: pjPrefill }); pjPrefill = ''; } return; }
@@ -1257,6 +1286,23 @@ async function runSmoke() {
   fs.mkdirSync(out, { recursive: true });
   try {
     res.ollama = await ensureOllama();
+    if (process.env.KITSU_SMOKE === 'setup') {
+      openSetup(); suWin.setPosition(-3000, -3000);
+      await new Promise((r) => setTimeout(r, 25000));
+      res.ui = await suWin.webContents.executeJavaScript("({ title: document.querySelector('#heroTitle').innerText, comps: [...document.querySelectorAll('.comp')].map(c => c.querySelector('.n').innerText + ' => ' + c.className.replace('comp ', '')), drives: [...document.querySelectorAll('.vol .vh')].map(v => v.innerText.replace(/\\n/g, ' ')) })");
+      fs.writeFileSync(path.join(out, 'asistente.png'), (await suWin.webContents.capturePage()).toPNG());
+      res.ok = true; fs.writeFileSync(path.join(out, 'resultado.json'), JSON.stringify(res, null, 2)); app.exit(0); return;
+    }
+    if (process.env.KITSU_SMOKE === 'auto') {
+      const r = require('./features/project/router');
+      res.routes = {};
+      for (const t of ['de qué trata este pdf?', 'busca en internet las novedades de Ollama', 'corrige la prueba que falla en mi proyecto', 'escríbeme un correo para mi jefe', 'qué hay en esta captura']) {
+        const att = /pdf/.test(t) ? ['C:\\informe.pdf'] : /captura/.test(t) ? ['C:\\captura.png'] : [];
+        const c = r.classify(t, att, { folder: /proyecto/.test(t) ? 'C:\\p' : '' });
+        res.routes[t] = c.label + ' · ' + (await project.call('route', { text: t, attachments: att, projectId: '' }).then((x) => x.model + ' (' + x.why + ')').catch((e) => e.message));
+      }
+      res.ok = true; fs.writeFileSync(path.join(out, 'resultado.json'), JSON.stringify(res, null, 2)); app.exit(0); return;
+    }
     openProject();
     pjWin.setPosition(-3000, -3000);
     await new Promise((r) => setTimeout(r, 9000));
@@ -1882,6 +1928,7 @@ app.whenReady().then(() => {
   if (config.watch) watcher.start();
   try { resources.start(); } catch {}   // ajusta Ollama a la RAM del PC y vigila la memoria
   setTimeout(() => { ensureOllama(); }, 1500);   // enciende Ollama y detecta el modelo instalado
+  setTimeout(() => { try { if (setup.shouldOpen()) openSetup(); } catch (e) {} }, 2500);   // tras instalar o actualizar: asistente
   if (config.brain) setTimeout(() => brain.warm(), 3500);
   if (config.wake) voice.start();
   startAudioSources();

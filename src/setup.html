@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'">
+<title>Kitsu · Asistente de instalación</title>
+<link rel="stylesheet" href="setup.css">
+</head>
+<body>
+<header class="bar">
+  <div class="brand"><span class="logo">🦊</span><b>Kitsu</b><span class="sub">Asistente de instalación</span></div>
+  <div class="wb"><button data-w="min">&#8212;</button><button data-w="close" class="x">&#10005;</button></div>
+</header>
+<main>
+  <section class="hero" id="hero">
+    <div class="orb"><div class="spin"></div><span id="heroIcon">🔎</span></div>
+    <div class="htext">
+      <h1 id="heroTitle">Revisando tu equipo…</h1>
+      <p id="heroSub">Mido discos, memoria, GPU y busco lo que Kitsu necesita.</p>
+      <div class="hbtns">
+        <button class="primary" id="fixAll" hidden>Instalar todo lo que falta</button>
+        <button class="ghost" id="recheck" hidden>Volver a revisar</button>
+      </div>
+    </div>
+    <div class="kv" id="kitsuInfo"></div>
+  </section>
+
+  <div class="cols">
+    <section class="card">
+      <h2>Tu equipo</h2>
+      <div id="hw" class="hw"><div class="sk"></div><div class="sk"></div><div class="sk"></div></div>
+      <h3>Requisitos</h3>
+      <div id="reqs" class="reqs"></div>
+    </section>
+    <section class="card">
+      <h2>Almacenamiento</h2>
+      <div id="drives" class="drives"><div class="sk"></div><div class="sk"></div></div>
+    </section>
+  </div>
+
+  <section class="card">
+    <h2>Componentes</h2>
+    <div id="comps" class="comps"><div class="sk"></div><div class="sk"></div><div class="sk"></div></div>
+  </section>
+  <p class="foot">Nada se instala sin que lo pulses. Las instalaciones usan <b>winget</b> (el instalador oficial de Windows) o la biblioteca de Ollama, y se abren en una ventana para que veas el progreso.</p>
+</main>
+<footer class="actions">
+  <label class="chk"><input type="checkbox" id="dontShow"> No volver a mostrar en esta versión</label>
+  <div class="grow"></div>
+  <button class="ghost" id="later">Más tarde</button>
+  <button class="primary" id="done">Empezar a usar Kitsu</button>
+</footer>
+<div class="toast" id="toast" hidden></div>
+<script src="setup.js"></script>
+</body>
+</html>

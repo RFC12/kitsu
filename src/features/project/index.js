@@ -13,6 +13,7 @@ const bench = require('./bench');
 const knowledge = require('./knowledge');
 const createStore = require('./store');
 const { createWeb } = require('./web');
+const router = require('./router');
 
 const CHAT_SYS = `Eres Kitsu, un asistente experto que trabaja 100 % en local en el PC del usuario. Ayudas con cualquier tarea: escribir y editar textos (correos, informes, guiones, publicaciones), analizar documentos, datos e imágenes, programar y explicar código, traducir, hacer lluvia de ideas, debatir enfoques y enseñar paso a paso.
 Responde en el idioma del usuario (español por defecto), con estructura clara (títulos, listas, tablas en Markdown y bloques de código cuando ayuden). Sé completo pero sin relleno. Si usas los archivos del proyecto, di de cuál sale la información. Si no sabes algo, dilo.`;
@@ -90,13 +91,13 @@ module.exports = function createProject(ctx) {
   }
 
   // ---------- Enviar un mensaje (agente o chat) ----------
-  async function send({ projectId, threadId, text, mode = 'agent', attachments = [], model, reviewer, think, web, unattended = false }) {
+  async function send({ projectId, threadId, text, mode = 'auto', attachments = [], model, reviewer, think, web, unattended = false }) {
     if (run) throw new Error('Ya hay una tarea en marcha. Pulsa Detener o espera a que termine.');
     const p = store.get(projectId); if (!p) throw new Error('Proyecto no encontrado');
     const up = await (ctx.ensureOllama ? ctx.ensureOllama() : models.up());
     if (!up) throw new Error('Ollama no responde en 127.0.0.1:11434. Ábrelo (o instálalo) y vuelve a intentarlo. Kitsu nunca usa la nube.');
     const c = cfg();
-    const modelName = model || p.model || c.projModel || c.ollamaModel;
+    let modelName = model && model !== 'auto' ? model : (model === 'auto' ? '' : (p.model || c.projModel || ''));
     let t = threadId ? store.thread(projectId, threadId) : null;
     if (!t) t = store.newThread(projectId, { title: String(text).slice(0, 60) || 'Conversación', mode });
     if (t.messages.length === 0) t.title = String(text).replace(/\s+/g, ' ').slice(0, 70) || t.title;
@@ -104,11 +105,26 @@ module.exports = function createProject(ctx) {
     // Adjuntos de este mensaje
     const att = [];
     for (const f of attachments || []) { try { att.push(await knowledge.extract(f, { python: ctx.pythonExe && ctx.pythonExe() })); } catch (e) { att.push({ name: path.basename(f), error: e.message }); } }
+    // ---- Enrutado inteligente: qué hacer y con qué modelo ----
+    let routeInfo = null;
+    if (mode === 'auto' || !modelName) {
+      const inst = await models.installed().catch(() => []);
+      const info = await hwInfo().catch(() => null);
+      let files = []; try { if (p.folder) files = createWorkspace(p.folder, {}).listFiles().slice(0, 4000); } catch (e) {}
+      const cls = router.classify(text, { attachments: att, hasFolder: !!p.folder, files });
+      if (mode !== 'auto') cls.route = mode === 'agent' ? 'agent' : (att.some((a) => a.image) ? 'vision' : att.some((a) => a.text) ? 'docs' : 'chat');
+      const pick = router.chooseModel(cls, inst, { fitOf: info ? (size) => hw.fit(size, info) : null, bench: readJson(benchFile, null), fallback: c.ollamaModel });
+      if (mode === 'auto') { mode = cls.route === 'agent' ? 'agent' : 'chat'; if (cls.web && web === undefined) web = true; }
+      if (!modelName) modelName = pick.model || c.ollamaModel;
+      routeInfo = { route: cls.route, label: router.LABEL[cls.route] || cls.route, why: cls.why, web: !!web && mode === 'chat', model: modelName, modelWhy: model && model !== 'auto' ? 'elegido por ti' : pick.reason, noVision: !!pick.noVision };
+    }
+    t.mode = mode;
     const userMsg = { role: 'user', content: text, mode, at: Date.now(), attachments: att.map((a) => ({ name: a.name, kind: a.kind, error: a.error || '', chars: (a.text || '').length })) };
     t.messages.push(userMsg); store.saveThread(projectId, t);
     const abort = new AbortController();
     run = { abort, projectId, threadId: t.id, unattended, ws: null, model: modelName };
-    emit({ type: 'run-start', projectId, threadId: t.id, mode, model: modelName, title: t.title });
+    emit({ type: 'run-start', projectId, threadId: t.id, mode, model: modelName, title: t.title, route: routeInfo });
+    if (routeInfo) emit({ type: 'route', projectId, ...routeInfo });
     (async () => {
       let result;
       try {
@@ -121,6 +137,7 @@ module.exports = function createProject(ctx) {
         emit({ type: 'error', projectId, text: result.content });
       }
       const t2 = store.thread(projectId, t.id) || t;
+      if (routeInfo) result.route = routeInfo;
       t2.messages.push(result); store.saveThread(projectId, t2);
       emit({ type: 'run-end', projectId, threadId: t.id, message: result });
       if (unattended && ctx.notify) ctx.notify('Kitsu · ' + p.name, String(result.content || '').slice(0, 180));
@@ -350,7 +367,7 @@ module.exports = function createProject(ctx) {
     setSettings: (patch) => { const allowed = ['projModel', 'projReviewer', 'projThink', 'projMaxSteps', 'projCtx', 'projAlternate', 'projWeb']; const o = {}; for (const k of allowed) if (k in (patch || {})) o[k] = patch[k]; ctx.setConfig(o); return settings(); },
     unloadAll: async () => { for (const m of await models.loaded()) await agent.unloadModel(m.name); return true; }
   };
-  function settings() { const c = cfg(); return { projModel: c.projModel || c.ollamaModel || '', projReviewer: c.projReviewer || '', projThink: !!c.projThink, projMaxSteps: c.projMaxSteps || 40, projCtx: c.projCtx || 'auto', projAlternate: c.projAlternate || 'auto', projWeb: c.projWeb !== false }; }
+  function settings() { const c = cfg(); return { projModel: c.projModel || '', projReviewer: c.projReviewer || '', projThink: !!c.projThink, projMaxSteps: c.projMaxSteps || 40, projCtx: c.projCtx || 'auto', projAlternate: c.projAlternate || 'auto', projWeb: c.projWeb !== false }; }
 
   async function call(method, args) {
     const fn = api[method];

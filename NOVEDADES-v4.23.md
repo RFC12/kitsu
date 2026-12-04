@@ -27,3 +27,9 @@ Revisé [Freebuff](https://github.com/CodebuffAI/freebuff) (Apache-2.0). El SDK 
 ## v4.23.1
 - Los créditos con nombre personal se quitaron de la app y del README.
 - Las actualizaciones automáticas ahora se descargan de las Releases de este repositorio (`RFC12/kitsu`).
+
+## v4.24.0
+- **Instalador inteligente**: detecta una instalación previa y actualiza conservando tus datos; al terminar abre Kitsu.
+- **🧰 Asistente de instalación y requisitos** (se abre solo tras instalar/actualizar, o desde el menú o escribiendo «asistente»): mide todos los discos y volúmenes, CPU, RAM, GPU (VRAM dedicada/compartida) y revisa Ollama, el modelo recomendado para tu PC, el disco de los modelos, Python + motor de transcripción/traductor, .NET Desktop Runtime (voz), Git, GitHub CLI, Node.js y Claude Code opcional. Instala lo que falte con un clic (winget / biblioteca de Ollama).
+- **✨ Modo Auto**: enrutador inteligente que decide entre analizar documento, ver imagen, buscar en internet, responder o usar el agente en tu proyecto, y elige el mejor modelo instalado para cada tarea (muestra ruta, modelo y motivo). Lectura de PDF también sin Python (pdf-parse).
+- **Releases automáticas**: GitHub Actions compila en Windows y publica el instalador, el portable y `latest.yml` al subir una etiqueta `vX.Y.Z`.

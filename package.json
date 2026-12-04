@@ -1,7 +1,7 @@
 {
   "name": "kitsu-zorrito",
   "productName": "Kitsu",
-  "version": "4.23.1",
+  "version": "4.24.0",
   "description": "Kitsu: zorrito kawaii de escritorio con cerebro local (Ollama)",
   "main": "src/main.js",
   "author": "Kitsu",
@@ -39,13 +39,16 @@
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
-      "shortcutName": "Kitsu"
+      "shortcutName": "Kitsu",
+      "include": "build/installer.nsh",
+      "runAfterFinish": true
     },
     "publish": [
       {
         "provider": "github",
         "owner": "RFC12",
-        "repo": "kitsu"
+        "repo": "kitsu",
+        "releaseType": "release"
       }
     ],
     "extraResources": [
@@ -66,8 +69,16 @@
         "filter": [
           "**/*"
         ]
+      },
+      {
+        "from": "INSTALAR-TRANSCRIPCION.bat",
+        "to": "setup/INSTALAR-TRANSCRIPCION.bat"
       }
-    ]
+    ],
+    "releaseInfo": {
+      "releaseName": "Kitsu ${version}",
+      "releaseNotesFile": "build/release-notes.md"
+    }
   },
   "devDependencies": {
     "electron": "^33.2.0",

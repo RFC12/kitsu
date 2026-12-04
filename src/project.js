@@ -98,7 +98,7 @@ async function renderThreads() {
 }
 async function openThread(tid) {
   S.tid = tid; S.thread = await call('thread', { id: S.pid, threadId: tid });
-  if (S.thread && S.thread.mode) setMode(S.thread.mode);
+  
   await renderThreads(); renderFeed();
 }
 
@@ -130,7 +130,7 @@ function msgHtml(m) {
   if (m.role === 'user') {
     return `<div class="msg user"><div class="av">🙂</div><div class="bubble"><div class="who">Tú ${m.mode === 'chat' ? '<span class="chip">💬 chat</span>' : '<span class="chip">🤖 agente</span>'}</div><div class="text">${esc(m.content)}</div>${(m.attachments || []).length ? '<div class="atts">' + m.attachments.map((a) => `<span class="chip ${a.error ? 'bad' : ''}">📎 ${esc(a.name)}</span>`).join('') + '</div>' : ''}</div></div>`;
   }
-  const head = `<div class="who"><b>Kitsu</b><span class="chip fox">${esc(m.report ? 'Kitsu Agente' : 'Kitsu Chat')} · ${esc(m.model || '')} · local</span>${m.stats ? `<span class="chip">${(m.stats.tps || 0).toFixed(1)} tok/s · ${fmtMs(m.stats.ms || 0)}</span>` : ''}${m.stats && m.stats.sources && m.stats.sources.length ? `<span class="chip">📚 ${esc(m.stats.sources.slice(0, 3).join(', '))}</span>` : ''}</div>`;
+  const head = `<div class="who"><b>Kitsu</b>${m.route ? `<span class="chip" title="${esc(m.route.why + ' · ' + m.route.modelWhy)}">🧭 ${esc(m.route.label)}</span>` : ''}<span class="chip fox">${esc(m.report ? 'Kitsu Agente' : 'Kitsu Chat')} · ${esc(m.model || '')} · local</span>${m.stats ? `<span class="chip">${(m.stats.tps || 0).toFixed(1)} tok/s · ${fmtMs(m.stats.ms || 0)}</span>` : ''}${m.stats && m.stats.sources && m.stats.sources.length ? `<span class="chip">📚 ${esc(m.stats.sources.slice(0, 3).join(', '))}</span>` : ''}</div>`;
   const think = m.thinking ? `<details><summary>Razonamiento</summary><div class="thinkbox">${esc(m.thinking)}</div></details>` : '';
   const body = m.report ? reportHtml(m) : `<div class="md">${md(m.content)}</div>`;
   return `<div class="msg assistant"><div class="av">🦊</div><div class="bubble">${head}${think}${body}</div></div>`;
@@ -181,6 +181,7 @@ function onEvent(ev) {
   if (ev.projectId && ev.projectId !== S.pid && !['pull', 'pull-done', 'pull-error'].includes(ev.type) && !String(ev.type).startsWith('bench')) return;
   switch (ev.type) {
     case 'run-start': setRunning(true, ev); liveStart(ev); $('#activity').innerHTML = ''; S.changes.clear(); renderChanges(); $('#term').innerHTML = ''; break;
+    case 'route': act(`<div class="ic">🧭</div><div class="hd"><b>${esc(ev.label)}</b>${ev.web ? '<span class="muted sm">+ 🌐 web</span>' : ''}</div><div class="arg" title="${esc(ev.why)}">${esc(ev.why)}</div><div class="arg">modelo <b>${esc(ev.model)}</b> · ${esc(ev.modelWhy)}</div>${ev.noVision ? '<div class="note">Para ver imágenes descarga un modelo con visión (p. ej. qwen2.5vl:7b) en Modelos.</div>' : ''}`, 'ok'); liveState(ev.label); break;
     case 'plan': $('#runpillText').textContent = `${ev.client} · ${ev.model} · ${ev.location}`; $('#ctxHint').textContent = `ctx ${ev.numCtx} · ${ev.where}`; act(`<div class="ic">⚙</div><div class="hd"><b>Plan de recursos</b></div><div class="arg">contexto ${ev.numCtx} tokens · ${esc(ev.fit)}</div>${ev.warn ? `<div class="note">${esc(ev.warn)}</div>` : ''}`, 'ok'); break;
     case 'start': act(`<div class="ic">🦊</div><div class="hd"><b>Empiezo</b><span class="muted sm">${ev.mode === 'json' ? 'protocolo JSON' : 'herramientas nativas'}</span></div><div class="arg">${esc(ev.root)}</div>`, 'ok'); break;
     case 'thinking': liveState('pensando…'); break;
@@ -227,7 +228,7 @@ function setRunning(on, ev) {
   if (on && ev) $('#runpillText').textContent = `${ev.mode === 'chat' ? 'Kitsu Chat' : 'Kitsu Agente'} · ${ev.model} · local`;
   if (!on) updatePill();
 }
-function updatePill() { const m = $('#modelSel').value || S.settings.projModel || '—'; $('#runpillText').textContent = `${S.mode === 'chat' ? 'Kitsu Chat' : 'Kitsu Agente'} · ${m} · local`; }
+function updatePill() { const v = $('#modelSel').value; const m = !v || v === 'auto' ? 'modelo automático' : v; $('#runpillText').textContent = `${S.mode === 'chat' ? 'Kitsu Chat' : S.mode === 'auto' ? 'Kitsu Auto' : 'Kitsu Agente'} · ${m} · local`; }
 
 // ---------------- Confirmaciones ----------------
 function askConfirm(ev) {
@@ -248,7 +249,7 @@ function uiConfirm(title, detail, icon = '⚠️') {
 }
 
 // ---------------- Composer ----------------
-function setMode(m) { S.mode = m; $$('#modeSeg button').forEach((b) => b.classList.toggle('on', b.dataset.mode === m)); $('#revWrap').style.display = m === 'agent' ? '' : 'none'; $('#webChk') && ($('#webWrap').style.display = m === 'chat' ? '' : 'none'); $('#input').placeholder = m === 'agent' ? 'Pide una tarea sobre tu proyecto: «Encuentra por qué falla esta prueba, corrige el problema y enséñame cómo verificaste el arreglo»…' : 'Escribe, pega texto, adjunta documentos o imágenes… (Kitsu Chat, 100 % local)'; updatePill(); }
+function setMode(m) { S.mode = m; $$('#modeSeg button').forEach((b) => b.classList.toggle('on', b.dataset.mode === m)); $('#revWrap').style.display = m !== 'chat' ? '' : 'none'; $('#webChk') && ($('#webWrap').style.display = m !== 'agent' ? '' : 'none'); $('#input').placeholder = m === 'auto' ? 'Pide lo que quieras: Kitsu decide si analizar tu documento, buscar en internet, responder o trabajar en tu proyecto, y elige el mejor modelo…' : m === 'agent' ? 'Pide una tarea sobre tu proyecto: «Encuentra por qué falla esta prueba, corrige el problema y enséñame cómo verificaste el arreglo»…' : 'Escribe, pega texto, adjunta documentos o imágenes… (Kitsu Chat, 100 % local)'; updatePill(); }
 $$('#modeSeg button').forEach((b) => b.addEventListener('click', () => setMode(b.dataset.mode)));
 (function addWebToggle() { const l = document.createElement('label'); l.className = 'toggle'; l.id = 'webWrap'; l.title = 'Buscar en internet y usar las páginas como fuentes (la IA sigue siendo local)'; l.innerHTML = '<input type="checkbox" id="webChk"><span>🌐 Web</span>'; $('#thinkChk').parentElement.after(l); l.style.display = 'none'; })();
 function renderAttach() { $('#attachRow').innerHTML = S.attachments.map((f, i) => `<span class="att">📎 ${esc(f.split(/[\\/]/).pop())}<button data-i="${i}">✕</button></span>`).join(''); }
@@ -264,7 +265,7 @@ async function sendMsg() {
   if (!text || S.running) return;
   if (!S.pid) { toast('Crea o elige un proyecto primero'); return; }
   const p = cur();
-  if (S.mode === 'agent' && !p.folder) { const ok = await uiConfirm('Este proyecto no tiene carpeta', 'El agente necesita una carpeta para leer y editar código. ¿Quieres elegirla ahora? (o cambia a 💬 Chat)', '📂'); if (ok) await pickFolderFor(p); if (!cur().folder) return; }
+  if (S.mode === 'agent' && !p.folder && !S.attachments.length) { const ok = await uiConfirm('Este proyecto no tiene carpeta', 'El agente necesita una carpeta para leer y editar código. ¿Quieres elegirla ahora? (o cambia a 💬 Chat)', '📂'); if (ok) await pickFolderFor(p); if (!cur().folder) return; }
   input.value = ''; input.style.height = 'auto';
   const atts = S.attachments.slice(); S.attachments = []; renderAttach();
   if (!S.thread) S.thread = { messages: [] };
@@ -272,7 +273,7 @@ async function sendMsg() {
   S.thread.messages.push({ role: 'user', content: text, mode: S.mode, attachments: atts.map((a) => ({ name: a.split(/[\\/]/).pop() })) });
   renderFeed();
   try {
-    const r = await call('send', { projectId: S.pid, threadId: S.tid, text, mode: S.mode, attachments: atts, model: $('#modelSel').value || undefined, reviewer: S.mode === 'agent' ? ($('#reviewSel').value || '') : undefined, think: $('#thinkChk').checked, web: $('#webChk').checked });
+    const r = await call('send', { projectId: S.pid, threadId: S.tid, text, mode: S.mode, attachments: atts, model: $('#modelSel').value || 'auto', reviewer: S.mode !== 'chat' ? ($('#reviewSel').value || '') : undefined, think: $('#thinkChk').checked, web: $('#webChk').checked ? true : undefined });
     S.tid = r.threadId; renderThreads();
   } catch (e) { toast(e.message, true); S.thread.messages.pop(); renderFeed(); input.value = text; }
 }
@@ -351,13 +352,13 @@ function fillSelects() {
   const cur_ = $('#modelSel').value || (cur() && cur().model) || S.settings.projModel;
   const rev = $('#reviewSel').value || S.settings.projReviewer;
   const opts = m.installed.map((x) => `<option value="${esc(x.name)}">${esc(x.name)} · ${fmtB(x.size)}</option>`).join('');
-  $('#modelSel').innerHTML = opts || '<option value="">(sin modelos)</option>';
-  if (cur_ && m.installed.some((x) => x.name === cur_)) $('#modelSel').value = cur_;
+  $('#modelSel').innerHTML = '<option value="auto">✨ Automático (el mejor para cada tarea)</option>' + opts;
+  $('#modelSel').value = cur_ && m.installed.some((x) => x.name === cur_) ? cur_ : 'auto';
   $('#reviewSel').innerHTML = '<option value="">Sin revisor</option>' + opts;
   $('#reviewSel').value = m.installed.some((x) => x.name === rev) ? rev : '';
   updatePill();
 }
-$('#modelSel').addEventListener('change', () => { call('setSettings', { projModel: $('#modelSel').value }).then((s) => (S.settings = s)); updatePill(); });
+$('#modelSel').addEventListener('change', () => { call('setSettings', { projModel: $('#modelSel').value === 'auto' ? '' : $('#modelSel').value }).then((s) => (S.settings = s)); updatePill(); });
 $('#reviewSel').addEventListener('change', () => call('setSettings', { projReviewer: $('#reviewSel').value }).then((s) => (S.settings = s)));
 $('#thinkChk').addEventListener('change', () => call('setSettings', { projThink: $('#thinkChk').checked }));
 document.addEventListener('click', async (e) => {
@@ -493,7 +494,7 @@ async function loadFiles() {
   S.projects = st.projects; S.settings = st.settings; S.claude = st.claude;
   $('#thinkChk').checked = !!S.settings.projThink;
   $('#ollamaState').className = 'ollama ' + (st.ollama ? 'on' : 'off');
-  setMode('agent');
+  setMode('auto');
   const last = localStorage.getItem('pj:last');
   const pick = S.projects.find((p) => p.id === last) || S.projects[0];
   if (pick) await selectProject(pick.id); else { renderProjects(); renderFeed(); }

@@ -1,0 +1,72 @@
+// Enrutador inteligente de Kitsu: según lo que pidas decide CÓMO hacerlo (analizar documento, responder,
+// buscar en internet, ver imágenes o actuar en tu PC con el agente) y QUÉ modelo instalado conviene.
+// Es modular y explicable: devuelve la ruta, el modelo y el motivo para que la interfaz lo muestre.
+'use strict';
+
+const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+const ACT = /\b(corrig\w*|arregl\w*|repar\w*|implement\w*|program\w*|refactoriz\w*|modific\w*|edit\w*|cambi[ae]\w*|agreg\w*|añad\w*|anad\w*|crea\w*|genera\w* (un |el |los )?(archivo|codigo|script|componente|pagina|funcion|test|prueba)|escrib\w* (un |el )?(archivo|codigo|script|funcion|test)|ejecut\w*|corre\w* (las )?prueba|compil\w*|instal\w*|actualiz\w* (las )?dependencia|depur\w*|debug\w*|elimin\w* (el |la )?(archivo|funcion|codigo)|borr\w* (el |la )?(archivo|carpeta)|mueve\w*|renombr\w*|commit|push|rama|branch|merge|pull request|issue|optimiz\w* (el |la |mi )?(codigo|proyecto|funcion|rendimiento)|migr\w*|configur\w*|ajust\w*|mejor\w* (el |la |mi )?(codigo|proyecto|programa|app|funcion)|test(s)? fall|prueba(s)? fall|no compila|error en|bug|falla)\b/;
+const DOCQ = /\b(de que trata|que dice|resum\w*|analiz\w*|explic\w*|extra\w*|traduc\w*|compar\w*|revis\w* (el |este |la |esta )?(documento|pdf|archivo|informe|contrato|texto)|puntos clave|conclusion\w*|hallazgo\w*|lee\w*|que contiene|de que va|pregunta\w* sobre|segun (el|este|la) (documento|pdf|archivo|informe))\b/;
+const WEB = /\b(busca\w* (en )?(internet|la web|google|online)|en internet|en la web|noticia\w*|ultima\w* (version|noticia)|hoy|actual\w*|precio\w*|cotizacion|clima|tiempo en|quien gano|resultado\w* del|novedades de|documentacion oficial|que hay de nuevo|tendencia\w*|lanzamiento\w*)\b/;
+const CODEQ = /\b(codigo|funcion|clase|javascript|typescript|python|java|c#|c\+\+|rust|golang|sql|regex|api|algoritmo|electron|react|node|html|css|script|error|excepcion|stack ?trace)\b/;
+const REASON = /\b(por que|razona|demuestra|calcula|compara|ventajas y desventajas|pros y contras|decide|estrategia|plan de|diagnostic\w*|analiza a fondo|paso a paso)\b/;
+
+/** Clasifica la petición. ctx: { attachments:[{kind,image,text}], hasFolder, files:[rutas del proyecto] } */
+function classify(text, ctx = {}) {
+  const t = norm(text);
+  const att = ctx.attachments || [];
+  const hasImg = att.some((a) => a.image);
+  const hasDoc = att.some((a) => a.text);
+  const mentionsFile = (ctx.files || []).some((f) => { const b = norm(f.split('/').pop()); return b.length > 3 && t.includes(b); });
+  const wantsAct = ACT.test(t);
+  const why = [];
+  let route = 'chat', web = false, kind = 'general';
+  if (hasImg && !wantsAct) { route = 'vision'; kind = 'vision'; why.push('adjuntaste imágenes'); }
+  else if (hasDoc && (DOCQ.test(t) || !wantsAct || !ctx.hasFolder)) { route = 'docs'; kind = 'docs'; why.push('preguntas sobre el documento adjunto'); }
+  else if ((wantsAct || mentionsFile) && ctx.hasFolder) { route = 'agent'; kind = 'code'; why.push(mentionsFile ? 'mencionas archivos del proyecto' : 'pides cambios o ejecutar algo en tu proyecto'); }
+  else if (wantsAct && !ctx.hasFolder) { route = 'chat'; kind = CODEQ.test(t) ? 'code' : 'general'; why.push('pides un cambio, pero este proyecto no tiene carpeta: te respondo en el chat'); }
+  else { route = 'chat'; kind = CODEQ.test(t) ? 'code' : REASON.test(t) ? 'reason' : 'general'; why.push(kind === 'code' ? 'pregunta de programación' : kind === 'reason' ? 'pide razonar o comparar' : 'pregunta o redacción'); }
+  if (route !== 'agent' && WEB.test(t)) { web = true; why.push('necesita información actual de internet'); }
+  return { route, web, kind, why: why.join(' · ') };
+}
+
+// Preferencias por tipo de tarea (familias de modelos; la primera que esté instalada y quepa gana)
+const PREF = {
+  code: [/qwen3-coder/, /qwen2\.5-coder/, /gpt-oss/, /glm-4\.\d+-flash|glm/, /deepseek-coder/, /qwen3(?!-coder)/, /qwen2\.5/, /llama3\.[1-9]/, /mistral|codestral|devstral/],
+  agent: [/qwen3-coder/, /qwen2\.5-coder/, /gpt-oss/, /glm-4\.\d+-flash|glm/, /qwen3(?!-coder)/, /qwen2\.5/, /llama3\.[1-9]/, /mistral|devstral/],
+  reason: [/deepseek-r1/, /gpt-oss/, /qwen3(?!-coder)/, /glm/, /qwen2\.5(?!-coder)/, /llama3/],
+  docs: [/qwen3(?!-coder)/, /qwen2\.5(?!-coder)/, /gpt-oss/, /glm/, /llama3/, /gemma/, /mistral/, /deepseek-r1/],
+  general: [/qwen3(?!-coder)/, /qwen2\.5(?!-coder)/, /gpt-oss/, /llama3/, /gemma/, /glm/, /mistral/],
+  vision: [/qwen2\.5vl|qwen.*vl/, /gemma3/, /llama3\.2-vision/, /minicpm-v/, /llava/, /moondream/]
+};
+
+/**
+ * Elige el modelo. installed: [{name,size,tools,vision,thinking}], fitOf(size)->{where}, bench (resultado guardado)
+ */
+function chooseModel(cls, installed, { fitOf, bench, fallback } = {}) {
+  const usable = installed.filter((m) => !m.embedding && (!fitOf || fitOf(m.size).where !== 'no'));
+  const pool = usable.length ? usable : installed;
+  if (!pool.length) return { model: '', reason: 'No hay modelos instalados' };
+  const fast = (m) => (fitOf ? ({ gpu: 0, mixto: 1, cpu: 2 }[fitOf(m.size).where] ?? 3) : 0);
+  const key = cls.route === 'agent' ? 'agent' : cls.route === 'vision' ? 'vision' : cls.kind;
+  // Agente: si el banco de pruebas de este PC recomendó uno, manda ese.
+  if (cls.route === 'agent' && bench && bench.recommended && pool.some((m) => m.name === bench.recommended)) return { model: bench.recommended, reason: 'el más rápido que resolvió la prueba en tu PC' };
+  let cands = pool;
+  if (cls.route === 'agent') { const withTools = pool.filter((m) => m.tools); if (withTools.length) cands = withTools; }
+  if (cls.route !== 'vision') { const nv = cands.filter((m) => !m.vision); if (nv.length) cands = nv; }
+  if (cls.route === 'vision') { const vis = pool.filter((m) => m.vision); if (!vis.length) return { model: pickGeneral(), reason: 'no tienes un modelo con visión instalado', noVision: true }; cands = vis; }
+  for (const re of PREF[key] || PREF.general) {
+    const hits = cands.filter((m) => re.test(m.name)).sort((a, b) => fast(a) - fast(b) || b.size - a.size);
+    if (hits.length) return { model: hits[0].name, reason: reasonFor(key, hits[0], fitOf) };
+  }
+  const best = cands.slice().sort((a, b) => fast(a) - fast(b) || b.size - a.size)[0];
+  return { model: best.name, reason: reasonFor(key, best, fitOf) };
+  function pickGeneral() { for (const re of PREF.docs) { const h = pool.filter((m) => re.test(m.name)).sort((a, b) => fast(a) - fast(b))[0]; if (h) return h.name; } return fallback || pool[0].name; }
+}
+function reasonFor(key, m, fitOf) {
+  const what = { agent: 'herramientas de programación', code: 'código', reason: 'razonamiento', docs: 'leer y resumir documentos', general: 'conversación y redacción', vision: 'ver imágenes' }[key] || 'esta tarea';
+  const where = fitOf ? { gpu: 'cabe entero en tu GPU', mixto: 'GPU + RAM', cpu: 'por CPU' }[fitOf(m.size).where] || '' : '';
+  return `mejor opción instalada para ${what}${where ? ' · ' + where : ''}`;
+}
+
+const LABEL = { agent: '🤖 Agente en tu proyecto', docs: '📄 Analizar documento', vision: '👁 Analizar imagen', chat: '💬 Responder' };
+module.exports = { classify, chooseModel, LABEL };

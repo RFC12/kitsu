@@ -36,6 +36,7 @@ quita muros "Ad-Blocker Detected", te escucha por voz y conversa contigo, todo d
 
 ### 🧑‍💻 Modo Proyecto — tu IA de programación y trabajo, 100 % local
 Ábrelo desde el menú del zorro (**🧑‍💻 Modo Proyecto**) o escribiendo en el chat **«modo proyecto»** (o `proyecto: <tarea>`).
+- **✨ Modo Auto (enrutador inteligente)**: según lo que pidas, Kitsu decide solo si **analizar el documento** adjunto, **ver una imagen**, **buscar en internet**, **responder** o **trabajar en tu proyecto** con el agente, y **elige el mejor modelo instalado** para esa tarea (código, razonamiento, documentos, visión), teniendo en cuenta tu GPU y el banco de pruebas. Te muestra la ruta, el modelo y el motivo, y pide permiso ante cualquier acción riesgosa.
 - **Agente de programación** sobre Ollama: busca en el código, lee por fragmentos, edita (`str_replace`, parches, archivos nuevos), ejecuta pruebas y compilaciones, y te enseña **el diff, el comando, su código de salida y el modelo que hizo el trabajo**. Botón **Detener** que corta también el proceso en marcha.
 - **Chat de trabajo** en cada proyecto: escribir y editar textos, analizar documentos (Word, Excel, PowerPoint, PDF, código, CSV…) e imágenes (con un modelo con visión), lluvia de ideas, aprender paso a paso. Opción **🌐 Web** para buscar y citar fuentes.
 - **Proyectos ilimitados** con su carpeta, instrucciones, conocimiento (sin tope de archivos) y conversaciones. **Automatizaciones** a la hora que elijas.
@@ -44,6 +45,11 @@ quita muros "Ad-Blocker Detected", te escucha por voz y conversa contigo, todo d
 - **Git y GitHub** con tu sesión de `gh`: issues, PR, ramas, commits, push y pull requests. Rutina sin preguntas; **borrar, salir de la carpeta o publicar siempre pide confirmación**. Las credenciales nunca llegan al modelo.
 - Opcional: abrir **Claude Code** en la carpeta con un modelo local (`Claude Code · gpt-oss:20b · local`). Kitsu funciona solo, sin Claude Code ni Freebuff.
 - Ajusta contexto, hilos y permanencia en memoria a tu PC, **respeta el modo gaming** y **nunca cambia a un proveedor en la nube**.
+
+### 🧰 Instalador inteligente y asistente de requisitos
+- El instalador detecta si Kitsu ya está en tu equipo y **actualiza conservando tus datos**; al terminar abre Kitsu.
+- El **asistente** mide **todos tus discos** (modelo, tipo NVMe/SSD/HDD, espacio libre por unidad), CPU, RAM y GPU (VRAM dedicada y compartida), y revisa **Ollama, el modelo recomendado para tu PC, Python + transcripción/traductor, .NET (voz), Git, GitHub CLI y Node.js**. Instala lo que falte con un clic y, si el disco de los modelos está lleno, propone moverlos al disco con más espacio.
+- Ábrelo cuando quieras desde el menú (**🧰 Asistente de instalación y requisitos**) o escribiendo «asistente».
 
 ### 📂 Organizador de archivos (Descargas y Documentos)
 - Ordena por **tipo y formato** en subcarpetas (`Documentos/PDF`, `Documentos/Excel`, `Imágenes/PNG`…).

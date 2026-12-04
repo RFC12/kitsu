@@ -70,7 +70,13 @@ function pdfText(file, python) {
   return new Promise((resolve) => {
     const code = 'import sys,fitz\nd=fitz.open(sys.argv[1])\nfor i,p in enumerate(d):\n  sys.stdout.write("\\n--- Página %d ---\\n" % (i+1)); sys.stdout.write(p.get_text())';
     const tryPy = (py, next) => execFile(py, ['-c', code, file], { windowsHide: true, timeout: 120000, maxBuffer: 64 * 1024 * 1024, encoding: 'utf8', env: { ...process.env, PYTHONIOENCODING: 'utf-8' } }, (err, out) => (out && out.trim() ? resolve(out) : next()));
-    const viaPdftotext = () => execFile('pdftotext', ['-layout', file, '-'], { windowsHide: true, timeout: 120000, maxBuffer: 64 * 1024 * 1024 }, (err, out) => resolve(out && out.trim() ? out : ''));
+    const viaNode = () => {   // respaldo sin Python: pdf-parse (va incluido en Kitsu)
+      let pp = null; try { pp = require('pdf-parse/lib/pdf-parse.js'); } catch (e) {}
+      if (!pp) return resolve('');
+      pp(fs.readFileSync(file), { pagerender: (pg) => pg.getTextContent().then((tc) => '\n--- Página ' + pg.pageNumber + ' ---\n' + tc.items.map((i) => i.str + (i.hasEOL ? '\n' : ' ')).join('')) })
+        .then((r) => resolve(r.text || '')).catch(() => resolve(''));
+    };
+    const viaPdftotext = () => execFile('pdftotext', ['-layout', file, '-'], { windowsHide: true, timeout: 120000, maxBuffer: 64 * 1024 * 1024 }, (err, out) => (out && out.trim() ? resolve(out) : viaNode()));
     if (python) tryPy(python, () => tryPy('python', viaPdftotext)); else tryPy('python', viaPdftotext);
   });
 }

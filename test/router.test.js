@@ -1,0 +1,51 @@
+// Enrutador inteligente: qué hacer y con qué modelo, según la petición.
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert');
+const { classify, chooseModel } = require('../src/features/project/router');
+
+const pdf = [{ name: 'Informe.pdf', kind: 'pdf', text: 'Informe de auditoría SGSST 2023…' }];
+const img = [{ name: 'captura.png', kind: 'imagen', image: 'AAAA' }];
+const GB = 1024 ** 3;
+const inst = [
+  { name: 'qwen2.5:7b', size: 4.4 * GB, tools: true }, { name: 'qwen2.5-coder:7b', size: 4.7 * GB, tools: true },
+  { name: 'deepseek-r1:8b', size: 5.2 * GB, tools: false, thinking: true }, { name: 'qwen2.5vl:7b', size: 6 * GB, vision: true },
+  { name: 'glm-4.7-flash', size: 19 * GB, tools: true }
+];
+const fitOf = (size) => ({ where: size < 7 * GB ? 'gpu' : size < 30 * GB ? 'mixto' : 'no' });
+
+test('documento adjunto + pregunta → analizar documento (aunque haya carpeta)', () => {
+  const c = classify('de que trata este pdf?', { attachments: pdf, hasFolder: true });
+  assert.strictEqual(c.route, 'docs');
+  assert.strictEqual(chooseModel(c, inst, { fitOf }).model, 'qwen2.5:7b');
+});
+test('pedir un arreglo con carpeta → agente con el modelo de código', () => {
+  const c = classify('Encuentra por qué falla esta prueba, corrige el problema y enséñame cómo verificaste el arreglo', { hasFolder: true });
+  assert.strictEqual(c.route, 'agent');
+  assert.strictEqual(chooseModel(c, inst, { fitOf }).model, 'qwen2.5-coder:7b');
+});
+test('el banco de pruebas manda para el agente', () => {
+  const c = classify('arregla el bug del login', { hasFolder: true });
+  assert.strictEqual(chooseModel(c, inst, { fitOf, bench: { recommended: 'glm-4.7-flash' } }).model, 'glm-4.7-flash');
+});
+test('imagen → visión', () => {
+  const c = classify('¿qué ves en esta captura?', { attachments: img });
+  assert.strictEqual(c.route, 'vision');
+  assert.strictEqual(chooseModel(c, inst, { fitOf }).model, 'qwen2.5vl:7b');
+  assert.ok(chooseModel(c, inst.filter((m) => !m.vision), { fitOf }).noVision);
+});
+test('noticias / actualidad → chat con internet', () => {
+  const c = classify('busca en internet las últimas novedades de Ollama');
+  assert.strictEqual(c.route, 'chat'); assert.ok(c.web);
+});
+test('razonar → modelo que razona', () => {
+  const c = classify('compara ventajas y desventajas de SQLite y PostgreSQL para mi app');
+  assert.strictEqual(chooseModel(c, inst, { fitOf }).model, 'deepseek-r1:8b');
+});
+test('mencionar un archivo del proyecto → agente', () => {
+  const c = classify('qué hace cart.js', { hasFolder: true, files: ['src/cart.js'] });
+  assert.strictEqual(c.route, 'agent');
+});
+test('sin carpeta, pedir cambios → chat (no rompe nada)', () => {
+  assert.strictEqual(classify('corrige este código: function x(){}', { hasFolder: false }).route, 'chat');
+});
