@@ -1,0 +1,7 @@
+{
+  "name": "kitsu-bench-tienda",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Proyecto de prueba de Kitsu: carrito con un fallo a propósito",
+  "scripts": { "test": "node --test" }
+}

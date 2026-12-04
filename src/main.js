@@ -46,7 +46,9 @@ app.userAgentFallback = app.userAgentFallback
   .replace(/\sElectron\/\S+/i, '')
   .replace(/\s(kitsu|kitsu-zorrito)\/\S+/i, '');
 
-if (!app.requestSingleInstanceLock()) app.quit();
+// Prueba de humo del modo Proyecto (KITSU_SMOKE=project): datos aparte, no choca con tu Kitsu abierto.
+if (process.env.KITSU_SMOKE) app.setPath('userData', path.join(require('os').tmpdir(), 'kitsu-smoke'));
+if (!process.env.KITSU_SMOKE && !app.requestSingleInstanceLock()) app.quit();
 
 const ASSETS = path.join(__dirname, '..', 'assets');
 const PORT = 47321;
@@ -107,6 +109,14 @@ const DEFAULTS = {
   ollamaNumCtx: 0,       // 0 = por defecto; el optimizador lo baja en PC con poca RAM
   autoResource: true,    // ajustar Ollama/Kitsu automáticamente según la RAM del PC
   translateLang: 'Español', // último idioma usado en el traductor
+  // Modo Proyecto (IA de programación local)
+  projModel: '',          // modelo principal del agente ('' = el de Kitsu)
+  projReviewer: '',       // segundo modelo opcional que revisa el diff
+  projThink: false,       // razonar más (más lento)
+  projMaxSteps: 40,       // pasos máximos por tarea
+  projCtx: 'auto',        // contexto: 'auto' según tu memoria, o un número
+  projAlternate: 'auto',  // ejecutar principal y revisor por turnos ('auto' si falta memoria)
+  projWeb: true,          // el agente puede buscar guías y documentación en internet
   freeOnQuit: true,      // al cerrar Kitsu, liberar la GPU (whisper + modelo de Ollama)
   whisperModel: 'small', // modelo de transcripción de ARCHIVOS (tiny/base/small/medium/large)
   whisperLiveModel: 'medium', // modelo para EN VIVO: 'medium' = máxima precisión (tu GPU lo mueve en ~0.2s). 'small'/'base' si el PC es flojo
@@ -650,6 +660,8 @@ function runCommand(raw) {
     const fx = repair.find(text);
     if (fx) { openRepair(fx.id); return { done: true, say: 'Tengo un arreglo para eso: ' + fx.title + ' 🛠️' }; }
   }
+  if (/^(modo (proyecto|desarrollador|programador|dev)|abr(e|ir) (el )?modo (proyecto|desarrollador)|proyectos?|programar|ide)$/i.test(text)) { openProject(); return { done: true, say: 'Abro el modo Proyecto 🧑‍💻 Elige tu carpeta y dime qué hacemos.' }; }
+  if ((m = text.match(/^(proyecto|dev|programador)\s*[:,]\s*(.{4,})$/i))) { openProject(m[2]); return { done: true, say: 'Te lo dejo listo en el modo Proyecto 🧑‍💻' }; }
   if (/^(transcrib|transcripci[oó]n|abrir? transcrip|panel de transcrip)/i.test(text)) { openTranscribe(); return { done: true, say: 'Abriendo el panel de transcripción 📝' }; }
   if (/(escucha|transcrib|resume).*(mi pc|la llamada|la reuni[oó]n|el audio|la videollamada|lo que suena|el video|la conversaci[oó]n)/i.test(text)) { openTranscribe(); setTimeout(() => transcribe.startLive(), 600); return { done: true, say: 'Voy a escuchar y transcribir el audio de tu PC 🎧' }; }
   if (/(detén|deten|para|detener).*(escucha|transcrip|la llamada)/i.test(text)) { transcribe.stopLive(); return { done: true, say: 'Detuve la transcripción en vivo ✋' }; }
@@ -902,6 +914,7 @@ function startBridge() {
 function buildMenu() {
   return Menu.buildFromTemplate([
     { label: '💬 Abrir chat de Kitsu', click: showDock },
+    { label: '🧑‍💻 Modo Proyecto (programar y trabajar con IA local)', click: () => openProject() },
     { label: '📝 Transcripción (audios y llamadas en vivo)', click: () => openTranscribe() },
     { label: '🌐 Traductor (archivos, PDF, imágenes y capturas)', click: () => openTranslate() },
     { label: '🛠️ Reparar PC (arreglos automáticos)', click: () => openRepair() },
@@ -1209,6 +1222,59 @@ const translate = require('./features/translate')({
 });
 const tron = require('./features/tron')({ send: toolSend(() => tronWin), notify, say: (t) => sendFox('fox:say', t) });
 
+// ================= Modo Proyecto: IA de programación y trabajo 100 % local (Ollama) =================
+let pjWin = null, pjPrefill = '';
+const project = require('./features/project')({
+  dataDir: app.getPath('userData'),
+  send: (ev) => { if (pjWin && !pjWin.isDestroyed()) pjWin.webContents.send('pj:event', ev); },
+  getConfig: () => config,
+  setConfig: (patch) => { Object.assign(config, patch); saveConfig(); },
+  isGaming: () => gamingActive,
+  ensureOllama: () => ensureOllama(),
+  pickFolder: async () => { const r = await dialog.showOpenDialog(pjWin && !pjWin.isDestroyed() ? pjWin : undefined, { title: 'Elige la carpeta del proyecto', properties: ['openDirectory'] }); return r.canceled ? '' : r.filePaths[0]; },
+  pickFiles: async () => { const r = await dialog.showOpenDialog(pjWin && !pjWin.isDestroyed() ? pjWin : undefined, { title: 'Adjuntar archivos', properties: ['openFile', 'multiSelections'] }); return r.canceled ? [] : r.filePaths; },
+  openPath: (p) => shell.openPath(p),
+  openExternal: (u) => shell.openExternal(u),
+  notify, say: (t) => sendFox('fox:say', t),
+  pythonExe: () => (config.whisperPython && fs.existsSync(config.whisperPython)) ? config.whisperPython : path.join(require('os').homedir(), 'kitsu-tools', 'wvenv', 'Scripts', 'python.exe')
+});
+function openProject(task) {
+  pjPrefill = task || '';
+  if (pjWin && !pjWin.isDestroyed()) { focusWin(pjWin); if (pjPrefill) { pjWin.webContents.send('pj:event', { type: 'prefill', text: pjPrefill }); pjPrefill = ''; } return; }
+  pjWin = toolWindow('project.html', 'Kitsu · Modo Proyecto', 1380, 880, '#0c0e13');
+  pjWin.setMinimumSize(980, 620);
+  pjWin.on('closed', () => { pjWin = null; });
+  ensureOllama();
+}
+ipcMain.handle('pj:call', async (_e, req) => {
+  const { method, args } = req || {};
+  try { return { ok: true, data: await project.call(String(method || ''), args) }; }
+  catch (e) { return { ok: false, error: String((e && e.message) || e) }; }
+});
+// Abre el modo Proyecto fuera de la pantalla, comprueba la interfaz y la conexión con Ollama, guarda una captura y sale.
+async function runSmoke() {
+  const out = path.join(require('os').tmpdir(), 'kitsu-smoke');
+  const res = { when: new Date().toISOString(), version: app.getVersion() };
+  fs.mkdirSync(out, { recursive: true });
+  try {
+    res.ollama = await ensureOllama();
+    openProject();
+    pjWin.setPosition(-3000, -3000);
+    await new Promise((r) => setTimeout(r, 9000));
+    res.ui = await pjWin.webContents.executeJavaScript(`({ title: document.title, projects: document.querySelectorAll('.pitem').length, models: [...document.querySelectorAll('#modelSel option')].map(o => o.value), hw: document.querySelector('#hwMini').innerText, ollama: document.querySelector('#ollamaState').className, pill: document.querySelector('#runpillText').innerText, errors: document.querySelector('#toast').hidden ? '' : document.querySelector('#toast').innerText })`);
+    const img = await pjWin.webContents.capturePage();
+    fs.writeFileSync(path.join(out, 'proyecto.png'), img.toPNG());
+    res.ok = true;
+  } catch (e) { res.ok = false; res.error = String(e && e.stack || e); }
+  fs.mkdirSync(out, { recursive: true });
+  fs.writeFileSync(path.join(out, 'resultado.json'), JSON.stringify(res, null, 2));
+  app.exit(res.ok ? 0 : 1);
+}
+ipcMain.on('pj:ready', () => { if (pjPrefill && pjWin && !pjWin.isDestroyed()) { pjWin.webContents.send('pj:event', { type: 'prefill', text: pjPrefill }); pjPrefill = ''; } });
+ipcMain.on('pj:close', () => { if (pjWin && !pjWin.isDestroyed()) pjWin.close(); });
+ipcMain.on('pj:minimize', () => { if (pjWin && !pjWin.isDestroyed()) pjWin.minimize(); });
+ipcMain.on('pj:maximize', () => { if (pjWin && !pjWin.isDestroyed()) { if (pjWin.isMaximized()) pjWin.unmaximize(); else pjWin.maximize(); } });
+
 function toolWindow(file, title, w, h, bg) {
   const win = new BrowserWindow({
     width: w, height: h, minWidth: 640, minHeight: 460, frame: false, resizable: true, show: false,
@@ -1373,6 +1439,7 @@ async function resolveOllamaModel(force) {
 // Al cerrar Kitsu: liberar la GPU (whisper + modelo de Ollama). Lo pidió el usuario.
 function freeGpuAndEngines() {
   try { transcribe.stopLive(); } catch (e) {}        // mata el proceso de whisper
+  try { project.stop(); project.freeMemory(); } catch (e) {}   // detiene el agente y sus comandos
   try { brain.unload && brain.unload(); } catch (e) {} // pide descargar el modelo (best-effort)
   const { spawnSync } = require('child_process');
   const kill = (img) => { try { spawnSync('taskkill', ['/IM', img, '/F'], { windowsHide: true, timeout: 4000 }); } catch (e) {} };
@@ -1498,6 +1565,7 @@ function enterGaming() {
   try { audioOut.stop(); audioMic.stop(); } catch {}
   try { stopSensor(); } catch {}
   try { transcribe.stopLive(); } catch {}   // corta whisper: no come GPU mientras juegas
+  try { project.freeMemory(); } catch {}    // el agente se pausa y suelta su modelo de la GPU
   if (musicOn) setMusic(false);
   if (config.brain && brain.unload) brain.unload();
   sendFox('fox:say', '🎮 ¡A jugar! Libero la GPU, aquí sigo contigo.');
@@ -1788,6 +1856,7 @@ app.on('second-instance', showDock);
 
 app.whenReady().then(() => {
   loadConfig();
+  if (process.env.KITSU_SMOKE) { runSmoke(); return; }
   if (process.platform === 'win32') app.setAppUserModelId('com.rogerflorez.kitsu');
   // Permitir micrófono (para comandos hablados) en nuestras propias ventanas
   const { session } = require('electron');

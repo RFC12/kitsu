@@ -1,0 +1,25 @@
+# Kitsu v4.23.0 — Modo Proyecto 🧑‍💻
+
+Tu IA de programación y trabajo **100 % local** sobre Ollama: sin suscripción, sin cobro por token y sin nube.
+
+## Cómo abrirlo en Windows
+- Clic derecho en el zorro (o en el icono de la bandeja) → **🧑‍💻 Modo Proyecto**.
+- O escribe en el chat de Kitsu: **«modo proyecto»**. Para llegar con la tarea escrita: `proyecto: arregla la prueba que falla`.
+
+## Qué incluye
+| Área | Detalle |
+|---|---|
+| Agente | Buscar texto y archivos, leer por fragmentos, editar (`str_replace`, `write_file`, `apply_patch`), ejecutar `npm test`, `pytest`, compilaciones… con su salida real. Informe final con diff, comandos, códigos de salida, modelo, tiempo y tok/s. **Detener** mata también el proceso activo. |
+| Chat | Escritura, análisis de documentos (Word/Excel/PowerPoint/PDF/código/CSV) e imágenes, ideas, traducción, aprendizaje. Fuentes del proyecto citadas. Búsqueda web opcional. |
+| Proyectos | Ilimitados. Carpeta, instrucciones, conocimiento sin tope de archivos, conversaciones y automatizaciones programadas. |
+| Modelos | Instalados (nombre exacto, tamaño, contexto, herramientas/visión/razonamiento) y candidatos Qwen, DeepSeek, GLM y gpt-oss con su tamaño antes de descargar. Revisor opcional del diff, por turnos en equipos con poca memoria. Prueba de llamadas a herramientas por modelo. |
+| Rendimiento | «Probar modelos en este PC»: hardware real (VRAM dedicada vs. compartida), misma tarea en copias idénticas, acierto + herramientas + tiempo + tok/s, recomendación guardada en `%APPDATA%\kitsu\kitsu-proyectos\banco-de-pruebas.json` y visible en **Modelos y rendimiento**. |
+| Git/GitHub | Estado, issues, PR, ramas, commits, push y PR con tu sesión de `gh`. Instalación de Git/gh con un clic (winget). |
+| Seguridad | Rutina en la carpeta sin preguntas; borrar, salir de la carpeta, instalar programas globales, push o publicar en GitHub **siempre piden confirmación**. Tokens y contraseñas se ocultan antes de llegar al modelo o al historial. |
+| Recursos | Contexto según la memoria libre, hilos del optimizador de Kitsu, modelo cargado entre pasos, pausa en modo gaming y liberación de la GPU al cerrar. Nunca cambia a la nube. |
+
+## Freebuff / Codebuff
+Revisé [Freebuff](https://github.com/CodebuffAI/freebuff) (Apache-2.0). El SDK publicado (`@codebuff/sdk` 0.10.7) exige una clave de Codebuff y su servidor: sin credenciales falla con *"Codebuff API key not found"*. Su modo BYOK sin cuenta solo existe en el monorepo sin publicar (Bun, ~84 MB). Por eso el flujo equivalente (buscar → leer → editar por reemplazo exacto → ejecutar → devolver la salida real al modelo) está escrito directamente sobre Ollama en `src/features/project/`, sin dependencias nuevas.
+
+## Pruebas
+`npm test` ejecuta las pruebas del modo Proyecto contra un Ollama simulado (`test/mock-ollama.js`).

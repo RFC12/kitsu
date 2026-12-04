@@ -31,6 +31,17 @@ quita muros "Ad-Blocker Detected", te escucha por voz y conversa contigo, todo d
 - Memoria persistente: *"recuerda que…"*, *"¿qué recuerdas?"*, *"olvídate de…"*.
 - **🪫 Ahorro de recursos**: libera el modelo de la GPU/RAM en cuanto responde, para no pisar tus juegos.
 
+### 🧑‍💻 Modo Proyecto — tu IA de programación y trabajo, 100 % local
+Ábrelo desde el menú del zorro (**🧑‍💻 Modo Proyecto**) o escribiendo en el chat **«modo proyecto»** (o `proyecto: <tarea>`).
+- **Agente de programación** sobre Ollama: busca en el código, lee por fragmentos, edita (`str_replace`, parches, archivos nuevos), ejecuta pruebas y compilaciones, y te enseña **el diff, el comando, su código de salida y el modelo que hizo el trabajo**. Botón **Detener** que corta también el proceso en marcha.
+- **Chat de trabajo** en cada proyecto: escribir y editar textos, analizar documentos (Word, Excel, PowerPoint, PDF, código, CSV…) e imágenes (con un modelo con visión), lluvia de ideas, aprender paso a paso. Opción **🌐 Web** para buscar y citar fuentes.
+- **Proyectos ilimitados** con su carpeta, instrucciones, conocimiento (sin tope de archivos) y conversaciones. **Automatizaciones** a la hora que elijas.
+- **Modelos**: ve los instalados con su nombre exacto, tamaño y capacidades; compara candidatos de **Qwen, DeepSeek y GLM** (`qwen3:4b`, `qwen2.5-coder:7b`, `deepseek-r1:8b`, `gpt-oss:20b`, `qwen3-coder:30b`, `glm-4.7-flash`…) y descarga solo lo que pulses. Segundo modelo opcional como **revisor del diff** (por turnos si falta memoria). **Verificación de herramientas** de cada modelo.
+- **Probar modelos en este PC**: CPU, RAM, GPU (VRAM dedicada vs. compartida) y disco; misma tarea en copias idénticas de un proyecto temporal; mide acierto, uso de herramientas, tiempo y tokens/s, y **recomienda el más rápido que lo resolvió**.
+- **Git y GitHub** con tu sesión de `gh`: issues, PR, ramas, commits, push y pull requests. Rutina sin preguntas; **borrar, salir de la carpeta o publicar siempre pide confirmación**. Las credenciales nunca llegan al modelo.
+- Opcional: abrir **Claude Code** en la carpeta con un modelo local (`Claude Code · gpt-oss:20b · local`). Kitsu funciona solo, sin Claude Code ni Freebuff.
+- Ajusta contexto, hilos y permanencia en memoria a tu PC, **respeta el modo gaming** y **nunca cambia a un proveedor en la nube**.
+
 ### 📂 Organizador de archivos (Descargas y Documentos)
 - Ordena por **tipo y formato** en subcarpetas (`Documentos/PDF`, `Documentos/Excel`, `Imágenes/PNG`…).
 - **Agrupa familias de nombres** repetidos (`Kitsu-v4.x`, `actualizacion-vNN…`, `copia (1)/(2)`) en una carpeta.

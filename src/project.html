@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'">
+<title>Kitsu · Modo Proyecto</title>
+<link rel="stylesheet" href="project.css">
+</head>
+<body>
+<div id="app">
+  <!-- Barra de título -->
+  <header class="titlebar">
+    <div class="brand"><span class="logo">🦊</span><b>Kitsu</b><span class="sub">Modo Proyecto</span></div>
+    <div class="runpill" id="runpill" title="Cliente · modelo · dónde se ejecuta"><i class="dot"></i><span id="runpillText">Kitsu Agente · — · local</span></div>
+    <div class="tb-right">
+      <span class="ollama" id="ollamaState"><i class="dot"></i>Ollama</span>
+      <button class="wbtn" data-w="min" title="Minimizar">&#8212;</button>
+      <button class="wbtn" data-w="max" title="Maximizar">&#9633;</button>
+      <button class="wbtn close" data-w="close" title="Cerrar">&#10005;</button>
+    </div>
+  </header>
+
+  <div class="body">
+    <!-- Barra lateral: proyectos y conversaciones -->
+    <aside class="side">
+      <div class="side-head"><span>Proyectos</span><button class="icon-btn" id="newProject" title="Nuevo proyecto">＋</button></div>
+      <div class="search"><input id="projFilter" placeholder="Buscar proyecto…" spellcheck="false"></div>
+      <nav id="projectList" class="plist"></nav>
+      <div class="side-head small"><span>Conversaciones</span><button class="icon-btn" id="newThread" title="Nueva conversación">＋</button></div>
+      <nav id="threadList" class="tlist"></nav>
+      <div class="side-foot">
+        <div class="hwmini" id="hwMini">Midiendo tu PC…</div>
+      </div>
+    </aside>
+
+    <!-- Centro -->
+    <main class="center">
+      <div class="tabs" id="mainTabs">
+        <button class="tab active" data-tab="work">Trabajo</button>
+        <button class="tab" data-tab="models">Modelos y rendimiento</button>
+        <button class="tab" data-tab="github">Git y GitHub</button>
+        <button class="tab" data-tab="settings">Ajustes del proyecto</button>
+        <div class="tabs-right"><span class="crumb" id="crumb"></span></div>
+      </div>
+
+      <!-- TRABAJO -->
+      <section class="pane active" id="pane-work">
+        <div class="feed" id="feed"></div>
+        <div class="composer" id="composer">
+          <div class="attach-row" id="attachRow"></div>
+          <div class="box">
+            <textarea id="input" rows="3" placeholder="Pide lo que quieras: «Encuentra por qué falla esta prueba, corrige el problema y enséñame cómo verificaste el arreglo»…"></textarea>
+            <div class="box-bar">
+              <div class="seg" id="modeSeg">
+                <button data-mode="agent" class="on" title="El agente lee, edita y ejecuta en tu carpeta">🤖 Agente</button>
+                <button data-mode="chat" title="Escribir, analizar documentos e imágenes, aprender">💬 Chat</button>
+              </div>
+              <button class="ghost" id="attachBtn" title="Adjuntar archivos (o arrástralos aquí)">📎 Adjuntar</button>
+              <label class="mini"><span>Modelo</span><select id="modelSel"></select></label>
+              <label class="mini" id="revWrap"><span>Revisor</span><select id="reviewSel"></select></label>
+              <label class="toggle" title="Razonar más: más lento, a veces mejor"><input type="checkbox" id="thinkChk"><span>Razonar</span></label>
+              <div class="grow"></div>
+              <span class="hint" id="ctxHint"></span>
+              <button class="stop" id="stopBtn" hidden>■ Detener</button>
+              <button class="send" id="sendBtn">Enviar ⏎</button>
+            </div>
+          </div>
+        </div>
+        <div class="drop-veil" id="dropVeil">Suelta para adjuntar</div>
+      </section>
+
+      <!-- MODELOS Y RENDIMIENTO -->
+      <section class="pane" id="pane-models">
+        <div class="scroll">
+          <div class="grid2">
+            <div class="card" id="hwCard">
+              <div class="card-h"><h3>Tu PC</h3><button class="ghost sm" id="hwRefresh">Volver a medir</button></div>
+              <div id="hwBody" class="hw"></div>
+            </div>
+            <div class="card accent">
+              <div class="card-h"><h3>Probar modelos en este PC</h3></div>
+              <p class="muted">La misma tarea en copias idénticas de un proyecto temporal: encontrar la función, corregir el fallo y ejecutar la prueba. Mido si acertó, si usó bien las herramientas, el tiempo y los tokens por segundo.</p>
+              <div class="row"><button class="primary" id="benchBtn">▶ Probar modelos instalados</button><button class="ghost" id="benchStop" hidden>Detener</button><span class="muted sm" id="benchState"></span></div>
+              <div id="benchLive" class="benchlive"></div>
+            </div>
+          </div>
+          <div class="card" id="benchCard" hidden>
+            <div class="card-h"><h3>Resultado del banco de pruebas</h3><span class="muted sm" id="benchWhen"></span></div>
+            <div id="benchTable"></div>
+          </div>
+          <div class="card">
+            <div class="card-h"><h3>Modelos instalados en Ollama</h3><span class="muted sm" id="ollamaVer"></span></div>
+            <div id="installedGrid" class="mgrid"></div>
+          </div>
+          <div class="card">
+            <div class="card-h"><h3>Candidatos para comparar</h3><span class="muted sm">Nada se descarga sin que lo pulses. Tamaños aproximados.</span></div>
+            <div id="candGrid" class="mgrid"></div>
+          </div>
+          <div class="card">
+            <div class="card-h"><h3>Claude Code con un modelo local <span class="tag">opcional</span></h3></div>
+            <p class="muted">Abre Claude Code en la carpeta del proyecto usando tu Ollama (sin cuenta ni nube). Kitsu funciona igual aunque no lo tengas.</p>
+            <div class="row" id="ccRow"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- GITHUB -->
+      <section class="pane" id="pane-github">
+        <div class="scroll">
+          <div class="card"><div class="card-h"><h3>Estado</h3><button class="ghost sm" id="ghRefresh">Actualizar</button></div><div id="ghStatus"></div></div>
+          <div class="grid2">
+            <div class="card"><div class="card-h"><h3>Issues</h3></div><div id="ghIssues" class="list"></div></div>
+            <div class="card"><div class="card-h"><h3>Pull requests</h3></div><div id="ghPrs" class="list"></div></div>
+          </div>
+          <div class="card">
+            <div class="card-h"><h3>Acciones</h3><span class="muted sm">Rutina sin preguntas · push y PR siempre con tu confirmación</span></div>
+            <div class="actions">
+              <div class="act"><input id="branchName" placeholder="nombre-de-rama"><button id="branchBtn">Crear rama</button></div>
+              <div class="act"><input id="commitMsg" placeholder="Mensaje del commit"><button id="commitBtn">Commit</button></div>
+              <div class="act"><button id="pushBtn">⤴ Push</button></div>
+              <div class="act wide"><input id="prTitle" placeholder="Título del pull request"><button id="prBtn">Abrir PR</button></div>
+            </div>
+            <pre class="out" id="ghOut" hidden></pre>
+          </div>
+        </div>
+      </section>
+
+      <!-- AJUSTES DEL PROYECTO -->
+      <section class="pane" id="pane-settings">
+        <div class="scroll">
+          <div class="card">
+            <div class="card-h"><h3>Proyecto</h3></div>
+            <div class="form">
+              <label>Nombre<input id="pName"></label>
+              <label>Carpeta<div class="row"><input id="pFolder" readonly placeholder="Sin carpeta (solo chat)"><button class="ghost" id="pPick">Elegir…</button><button class="ghost" id="pOpen">Abrir</button></div></label>
+              <label>Instrucciones del proyecto <span class="muted sm">(estilo, reglas, contexto que Kitsu debe tener siempre)</span><textarea id="pInstr" rows="5" placeholder="Ej.: Proyecto en Electron. Escribe comentarios en español. No uses dependencias nuevas sin preguntar."></textarea></label>
+              <label>Color<div class="colors" id="pColors"></div></label>
+              <div class="row"><button class="primary" id="pSave">Guardar</button><div class="grow"></div><button class="danger" id="pDelete">Quitar proyecto de Kitsu</button></div>
+              <p class="muted sm">Quitar el proyecto borra solo sus datos en Kitsu (conversaciones y conocimiento). Tu carpeta de código no se toca.</p>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-h"><h3>Conocimiento del proyecto</h3><button class="ghost sm" id="kAdd">＋ Añadir archivos</button></div>
+            <p class="muted">Sin límite de archivos: Word, Excel, PowerPoint, PDF, código, texto, CSV, imágenes… Kitsu elige los fragmentos relevantes en cada respuesta según la memoria de tu PC.</p>
+            <div id="kList" class="list"></div>
+          </div>
+          <div class="card">
+            <div class="card-h"><h3>Automatizaciones</h3><button class="ghost sm" id="autoAdd">＋ Nueva</button></div>
+            <p class="muted">Tareas que Kitsu ejecuta solo a la hora que elijas (p. ej. «ejecuta las pruebas y dime si algo falla»). Sin confirmación posible, nunca hacen acciones destructivas ni publican.</p>
+            <div id="autoList" class="list"></div>
+          </div>
+          <div class="card">
+            <div class="card-h"><h3>Agente</h3></div>
+            <div class="form inline">
+              <label>Pasos máximos<input id="sSteps" type="number" min="5" max="120"></label>
+              <label>Contexto<select id="sCtx"><option value="auto">Automático (según tu memoria)</option><option>4096</option><option>8192</option><option>16384</option><option>32768</option></select></label>
+              <label>Internet del agente<select id="sWeb"><option value="1">Permitido: busca guías y documentación</option><option value="0">Desactivado (sin salir de tu PC)</option></select></label>
+              <label>Principal + revisor<select id="sAlt"><option value="auto">Por turnos si falta memoria</option><option value="on">Siempre por turnos</option><option value="off">A la vez</option></select></label>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Inspector -->
+    <aside class="inspector" id="inspector">
+      <div class="tabs small" id="insTabs">
+        <button class="tab active" data-ins="activity">Actividad</button>
+        <button class="tab" data-ins="changes">Cambios <b id="chgCount"></b></button>
+        <button class="tab" data-ins="terminal">Terminal</button>
+        <button class="tab" data-ins="files">Archivos</button>
+      </div>
+      <div class="ins active" id="ins-activity"><div id="activity" class="activity"><div class="empty">Aquí verás cada paso del agente en tiempo real.</div></div></div>
+      <div class="ins" id="ins-changes"><div id="changes" class="changes"><div class="empty">Los cambios en tus archivos aparecerán aquí.</div></div></div>
+      <div class="ins" id="ins-terminal"><pre id="term" class="term"></pre></div>
+      <div class="ins" id="ins-files"><div class="filehead" id="fileHead"></div><pre id="tree" class="tree"></pre></div>
+    </aside>
+  </div>
+</div>
+
+<!-- Confirmación -->
+<div class="modal" id="modal" hidden>
+  <div class="dialog">
+    <div class="dialog-icon" id="mIcon">⚠️</div>
+    <h3 id="mTitle">Confirmar</h3>
+    <pre id="mDetail"></pre>
+    <ul id="mReasons"></ul>
+    <div class="row end"><button class="ghost" id="mNo">No</button><button class="primary" id="mYes">Sí, adelante</button></div>
+  </div>
+</div>
+<div class="toast" id="toast" hidden></div>
+<script src="project.js"></script>
+</body>
+</html>
