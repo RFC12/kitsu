@@ -81,6 +81,6 @@ test('web: limpia la consulta y lee resultados de DuckDuckGo y Bing', () => {
 });
 test('agente: limpia restos del protocolo en el resumen', () => {
   const src = require('fs').readFileSync(require('path').join(__dirname, '../src/features/project/agent.js'), 'utf8');
-  const fn = new Function(/function cleanSummary[\s\S]*?\n}\n/.exec(src)[0] + 'return cleanSummary;')();
+  const fn = new Function(/function cleanSummary[\s\S]*?\r?\n}\r?\n/.exec(src)[0] + 'return cleanSummary;')();
   assert.strictEqual(fn('Finish.summary: Son las 5.\n\nFinish.verification: system_info'), 'Son las 5.');
 });
