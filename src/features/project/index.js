@@ -538,6 +538,8 @@ module.exports = function createProject(ctx) {
     removeModel: async ({ name }) => { const ok = await confirm({ kind: 'delete', title: 'Borrar modelo de Ollama', detail: name + ' (se puede volver a descargar)' }); return ok ? models.remove(name) : false; },
     hardware: ({ force } = {}) => hwInfo(!!force),
     // Estado en vivo para la tarjeta de hardware: uso de la GPU y dónde está cargada la IA
+    freeMemory: (o) => (ctx.freeMemory ? ctx.freeMemory(o || {}) : null),
+    openStorage: ({ tab } = {}) => { if (ctx.openStorage) ctx.openStorage(tab); return true; },
     gpuLive: async () => {
       const [g, l] = await Promise.all([hw.nvidiaSmi().catch(() => []), models.loaded().catch(() => [])]);
       const m = l[0];

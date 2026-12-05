@@ -719,9 +719,17 @@ function renderHwMini() {
     <div class="hwtop">${gpuIcon(v.color)}<div class="hwn"><span class="vend">${v.label}</span><b>${esc(name)}</b></div>${g && g.util != null ? `<span class="util" title="Uso de la GPU">${g.util}%</span>` : ''}</div>
     ${tot ? `<div class="hwl"><span>VRAM</span><span>${used ? fmtB(used) + ' / ' : ''}${fmtB(tot)}</span></div><div class="bar v"><i style="width:${used && tot ? Math.round(used / tot * 100) : 0}%"></i></div>` : ''}
     <div class="hwl"><span>RAM</span><span>${fmtB(h.ram.total - h.ram.free)} / ${fmtB(h.ram.total)}</span></div><div class="bar"><i style="width:${ramPct}%"></i></div>
+    <div class="hwact"><button id="hwFree" title="Descarga la IA de la GPU y recupera RAM">🧹 Liberar memoria</button><button id="hwStore" title="Qué ocupa más, basura y duplicados">💾 Almacenamiento</button></div>
     ${m ? `<div class="hwai" title="Dónde está cargada la IA ahora mismo"><span>🧠 ${esc(m.name.replace(/:latest$/, ''))}</span><span class="${m.gpuPct >= 95 ? 'okc' : m.gpuPct >= 70 ? 'warnc' : 'badc'}">${m.gpuPct}% GPU${LIVE.ctx ? ' · ' + Math.round(LIVE.ctx / 1024) + 'k' : ''}</span></div>` : '<div class="hwai muted"><span>🧠 IA en reposo</span></div>'}
   </div>`;
 }
+document.addEventListener('click', async (e) => {
+  if (e.target.id === 'hwStore') { call('openStorage', {}); return; }
+  if (e.target.id !== 'hwFree') return;
+  const b = e.target; b.disabled = true; b.textContent = 'Liberando…';
+  try { const r = await call('freeMemory', {}); toast(`🧹 RAM +${fmtB(r.ramFreed)} libres · VRAM −${fmtB(r.vramFreed)}`); } catch (er) { toast(er.message, true); }
+  b.disabled = false; b.textContent = '🧹 Liberar memoria'; pollLive();
+});
 async function pollLive() { if (document.hidden) return; try { LIVE = await call('gpuLive'); renderHwMini(); } catch (e) {} }
 setInterval(pollLive, 5000);
 

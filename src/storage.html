@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'">
+<title>Kitsu · Almacenamiento</title>
+<link rel="stylesheet" href="storage.css">
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <div class="ttl"><span class="lg">💾</span><div><b>Gestor de almacenamiento</b><small>Qué ocupa más · basura · duplicados · memoria</small></div></div>
+    <div class="grow"></div>
+    <button class="wb" data-w="min" title="Minimizar">—</button><button class="wb x" data-w="close" title="Cerrar">✕</button>
+  </header>
+  <div class="body">
+    <nav class="side" id="nav">
+      <button data-tab="resumen" class="on">📊 <span>Resumen</span></button>
+      <button data-tab="pesados">🐘 <span>Archivos pesados</span></button>
+      <button data-tab="basura">🧹 <span>Basura</span></button>
+      <button data-tab="duplicados">👯 <span>Duplicados</span></button>
+      <button data-tab="procesos">⚙️ <span>Procesos</span></button>
+      <button data-tab="memoria">🧠 <span>VRAM y RAM</span></button>
+      <button data-tab="auto">🤖 <span>Automático</span></button>
+      <div class="grow"></div>
+      <div class="hint" id="scanState">Elige una unidad y pulsa «Analizar».</div>
+    </nav>
+    <main class="main">
+      <section class="pane on" id="p-resumen">
+        <div class="drives" id="drives"></div>
+        <div class="card">
+          <div class="ch"><h3>¿Qué ocupa más?</h3><div class="grow"></div><div class="crumbs" id="crumbs"></div></div>
+          <div id="treeBox" class="empty">Elige una unidad arriba y pulsa <b>Analizar</b> para ver qué carpetas consumen más gigas.</div>
+        </div>
+      </section>
+      <section class="pane" id="p-pesados">
+        <div class="card"><div class="ch"><h3>Los archivos más pesados</h3><div class="grow"></div><label class="mini">Mínimo <select id="bigMin"><option value="0">todos</option><option value="104857600">100 MB</option><option value="524288000" selected>500 MB</option><option value="1073741824">1 GB</option><option value="5368709120">5 GB</option></select></label></div>
+        <div id="bigBox" class="empty">Primero analiza una unidad en «Resumen».</div></div>
+      </section>
+      <section class="pane" id="p-basura">
+        <div class="card"><div class="ch"><h3>Basura que se puede borrar sin riesgo</h3><div class="grow"></div><button class="ghost" id="junkScan">↻ Medir</button><button class="primary" id="junkClean" disabled>🧹 Limpiar seleccionado</button></div>
+        <div id="junkBox" class="empty">Midiendo…</div></div>
+      </section>
+      <section class="pane" id="p-duplicados">
+        <div class="card"><div class="ch"><h3>Archivos duplicados (idénticos byte a byte)</h3><div class="grow"></div><label class="tg"><input type="checkbox" id="dupSys"> incluir archivos de programas y juegos</label><button class="ghost" id="dupFind">🔎 Buscar duplicados</button><button class="primary" id="dupDel" disabled>🗑 Borrar seleccionados</button></div>
+        <p class="muted">Se compara el contenido real (huella SHA-1), no solo el nombre. En cada grupo se propone <b>conservar el más antiguo</b>; marca o desmarca lo que quieras. Por defecto va a la Papelera.</p>
+        <div id="dupBox" class="empty">Primero analiza una unidad o carpeta en «Resumen».</div></div>
+      </section>
+      <section class="pane" id="p-procesos">
+        <div class="card"><div class="ch"><h3>Programas que más memoria usan</h3><div class="grow"></div><button class="ghost" id="procReload">↻ Actualizar</button></div>
+        <div id="procBox" class="empty">Cargando…</div></div>
+      </section>
+      <section class="pane" id="p-memoria">
+        <div class="card mem"><div class="ch"><h3>Liberar VRAM y RAM</h3></div>
+          <div class="memgrid" id="memBox"></div>
+          <div class="row"><button class="primary big" id="freeBtn">🧹 Liberar ahora</button><button class="ghost" id="freeOllama">🦙 Liberar y cerrar Ollama</button></div>
+          <p class="muted">Descarga la IA de la tarjeta gráfica, detiene motores que no estés usando, vacía cachés de Kitsu y le pide a Windows que recupere la RAM que los programas no usan (sin cerrarlos). Al salir de Kitsu se hace solo y Ollama se cierra; vuelve a arrancar cuando abres Kitsu.</p>
+          <div id="freeRes"></div>
+        </div>
+      </section>
+      <section class="pane" id="p-auto">
+        <div class="card"><div class="ch"><h3>Gestor automático</h3></div>
+          <label class="sw"><input type="checkbox" id="autoOn"><i></i><span><b>Limpiar la basura segura cada semana</b><small>Temporales, cachés de shaders, navegadores, apps, programación y volcados. Nunca toca tus archivos ni la Papelera.</small></span></label>
+          <label class="sw"><input type="checkbox" id="autoWarn"><i></i><span><b>Avisarme si una unidad se queda sin espacio</b><small>Cuando quede menos del 10 % libre, Kitsu te avisa y te ofrece abrir el gestor.</small></span></label>
+          <label class="sw"><input type="checkbox" id="autoOllama"><i></i><span><b>Cerrar Ollama al salir de Kitsu y abrirlo con Kitsu</b><small>Al salir, la VRAM y la RAM quedan libres para tus juegos.</small></span></label>
+          <p class="muted" id="autoLast"></p>
+        </div>
+      </section>
+    </main>
+  </div>
+</div>
+<div class="toast" id="toast" hidden></div>
+<div class="modal" id="modal" hidden><div class="mbox"><h3 id="mT"></h3><p id="mD"></p><div class="row"><button class="ghost" id="mNo">Cancelar</button><button class="danger" id="mYes">Sí</button></div></div></div>
+<script src="storage.js"></script>
+</body>
+</html>

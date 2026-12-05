@@ -844,7 +844,7 @@ function runCommand(raw) {
 
   // ---- ¿Qué puedes hacer? (ayuda) ----
   if (/^(que puedes hacer|ayuda|comandos|opciones|que sabes hacer|para que sirves|help|lista de comandos)$/.test(low)) {
-    const h = 'Puedo: abrir apps y webs, buscar en Google/YouTube, decir la hora, fecha y el clima, bloquear/suspender/apagar el PC, subir/bajar el brillo, modo oscuro o claro, conectar/desconectar el Wi-Fi, ver batería, CPU y estado, vaciar la papelera, ordenar tus descargas, decirte lo más reciente, quitar muros de adblock, capturas, control de música, temporizadores, recordar datos ("recuerda que…") y charlar con mi cerebro local. Di "Kitsu, modo jarvis" o pulsa Ctrl+Espacio para escucharte siempre.';
+    const h = 'Pídeme lo que quieras con tus palabras: revisar o cambiar cosas de tu PC (discos, archivos, programas, procesos, instalar DirectX/Java/Visual C++, optimizar juegos), mirar tu pantalla, buscar en internet con fuentes, liberar VRAM y RAM, abrir el gestor de almacenamiento (qué ocupa más, basura y duplicados) o traducir archivos. Además puedo: abrir apps y webs, buscar en Google/YouTube, decir la hora, fecha y el clima, bloquear/suspender/apagar el PC, subir/bajar el brillo, modo oscuro o claro, conectar/desconectar el Wi-Fi, ver batería, CPU y estado, vaciar la papelera, ordenar tus descargas, decirte lo más reciente, quitar muros de adblock, capturas, control de música, temporizadores, recordar datos ("recuerda que…") y charlar con mi cerebro local. Di "Kitsu, modo jarvis" o pulsa Ctrl+Espacio para escucharte siempre.';
     notify('Kitsu — ¿Qué puedo hacer? 🦊', h); return { done: true, say: h };
   }
 
@@ -926,6 +926,8 @@ function menuTemplate() {
     { label: '🌐 Traductor (archivos, PDF, imágenes y capturas)', click: () => openTranslate() },
     { label: '🛠️ Reparar PC (arreglos automáticos)', click: () => openRepair() },
     { label: '🛡️ Limpieza profunda de amenazas (Tron)', click: () => openTron() },
+    { label: '💾 Gestor de almacenamiento (qué ocupa más, basura y duplicados)', click: () => openStorage() },
+    { label: '🧹 Liberar VRAM y RAM', click: () => freeMemory({}) },
     { label: 'Preguntar sobre lo copiado (Ctrl+Shift+L)', click: () => askKitsu(clipboard.readText()) },
     { type: 'separator' },
 
@@ -963,7 +965,9 @@ function menuTemplate() {
       { label: 'Optimizar Ollama según mi RAM (automático) 🤖', type: 'checkbox', checked: config.autoResource !== false, click: (i) => setAutoResource(i.checked) },
       { label: 'Ajustar ahora a mi RAM', click: () => { try { resources.apply(); } catch {} } },
       { label: '🪫 Ahorro de recursos (libera la IA al terminar)', type: 'checkbox', checked: !!config.lowResource, click: (i) => setLowResource(i.checked) },
+      { label: '🧹 Liberar VRAM y RAM ahora', click: () => freeMemory({}) },
       { label: '⏻ Al cerrar Kitsu, apagar la IA de la GPU (Ollama + whisper)', type: 'checkbox', checked: config.freeOnQuit !== false, click: (i) => { config.freeOnQuit = i.checked; saveConfig(); broadcastConfig(); } },
+      { label: '🦙 Cerrar Ollama al salir y abrirlo con Kitsu', type: 'checkbox', checked: config.closeOllamaOnExit !== false, click: (i) => { config.closeOllamaOnExit = i.checked; saveConfig(); broadcastConfig(); } },
       { type: 'separator' },
       { label: gamingActive ? '🎮 Modo gaming ACTIVO (clic para salir)' : '🎮 Entrar en modo gaming', click: () => gamingActive ? exitGaming() : enterGaming() },
       { label: 'Modo gaming automático', type: 'checkbox', checked: config.gaming, click: (i) => setGamingAuto(i.checked) },
@@ -1008,7 +1012,7 @@ function menuTemplate() {
       { label: 'Actualizar automáticamente', type: 'checkbox', checked: config.autoUpdate !== false, click: (i) => { config.autoUpdate = i.checked; saveConfig(); broadcastConfig(); } },
       { label: 'Kitsu v' + app.getVersion(), enabled: false }
     ] },
-    { label: 'Salir', click: () => { app.isQuitting = true; app.quit(); } }
+    { label: 'Salir', click: () => { app.isQuitting = true; app.quit(); } }   // al salir: libera VRAM/RAM y cierra Ollama
   ]);
 }
 function createTray() {
@@ -1150,17 +1154,52 @@ async function pcAsk(text) {
   finally { setMood('normal'); }
 }
 
+// ---- Chat del zorro: entiende cualquier petición y la manda a la herramienta adecuada ----
+const DOCK_STORAGE = /\b(gestor de almacenamiento|almacenamiento|que (es lo que )?(mas )?(me )?ocupa (mas )?(espacio|en (el|mi) (disco|pc))|archivos (mas |super )?pesados|archivos (duplicados|repetidos)|duplicados|libera(r)? espacio( en (el )?disco)?|limpia(r)? (la )?basura|borra(r)? (la )?basura|basura del (pc|disco))\b/;
+const DOCK_MEM = /\b(libera|liberar|limpia|limpiar|vacia|vaciar|suelta|recupera)\b.{0,20}\b(vram|ram|memoria|gpu)\b/;
+const DOCK_ACTION = /^(por favor |porfa |kitsu,? |oye,? )?(abre|abrir|cierra|cerrar|crea|crear|borra|borrar|elimina|eliminar|mueve|mover|copia|copiar|renombra|renombrar|instala|instalar|desinstala|desinstalar|actualiza|actualizar|busca(me)?|encuentra|descarga|descargar|configura|cambia|activa|desactiva|enciende|apaga|ejecuta|corre|lanza|limpia|optimiza|traduce|comprime|descomprime|extrae|organiza|ordena|revisa|verifica|comprueba|mide|quita|arregla|repara|soluciona|desfragmenta)\b/;
+async function webAsk(text) {
+  setMood('think');
+  try {
+    if (!(await ensureOllama())) { sendBar('bar:answer', 'Ollama no está encendido.'); return; }
+    const W = require('./features/project/web'); const r = await W.createWeb({}).research(text, { pages: 3, maxChars: 2500 });
+    if (!r.sources.length) { await brain.handle(text); return; }
+    const L = require('./features/lang'); const lang = config.lang || config.langEff || 'es';
+    const ctx = r.sources.map((x, i) => `[${i + 1}] ${x.title}\n${x.url}\n${x.text}`).join('\n\n---\n\n');
+    const res = await fetch(OLLAMA_URL + '/api/chat', { method: 'POST', body: JSON.stringify({ model: config.mainModel || config.ollamaModel, stream: false, think: false, keep_alive: config.ollamaKeepAlive || '30m', messages: [{ role: 'system', content: 'Eres Kitsu.' + W.GROUNDED_SYS + '\n' + L.instruction(lang) + ' Sé breve (máximo 6 líneas).' }, { role: 'system', content: 'Fuentes web:\n\n' + ctx }, { role: 'user', content: text }], options: { temperature: 0.2, num_ctx: +config.ollamaCtx || 8192 } }) }).then((x) => x.json());
+    const ans = String((res.message && res.message.content) || '').trim() + '\n\nFuentes:\n' + r.sources.map((x, i) => `${i + 1}. ${x.url}`).join('\n');
+    if (!dockOpen()) showDock();
+    sendBar('bar:answer', ans); sendFox('fox:say', ans.replace(/\[\d+\]/g, '').slice(0, 78) + '…'); speakText(ans.split('\n\nFuentes')[0].replace(/\[\d+\]/g, ''));
+  } catch (e) { sendBar('bar:answer', 'No pude buscar: ' + e.message); } finally { setMood('normal'); }
+}
+
 ipcMain.handle('bar:input', (_e, text) => {
   cancelSpeech();               // el usuario envió algo nuevo: corta la voz anterior
+  const low0 = String(text || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+  if (DOCK_MEM.test(low0) || /^(cierra|apaga|cerrar|apagar) (el )?ollama$/.test(low0)) {
+    const close = /ollama/.test(low0);
+    sendBar('bar:busy', true);
+    freeMemory({ closeOllama: close }).then((r) => { const t = `🧹 Listo: RAM +${(r.ramFreed / 1024 ** 3).toFixed(1)} GB libres (${(r.after.ramFree / 1024 ** 3).toFixed(1)} GB disponibles) · VRAM −${(r.vramFreed / 1024 ** 3).toFixed(1)} GB${close ? ' · Ollama cerrado' : ''}.`; sendBar('bar:answer', t); sendFox('fox:say', t.slice(0, 78)); }).finally(() => sendBar('bar:busy', false));
+    return { done: true, say: 'Liberando VRAM y RAM… 🧹' };
+  }
+  if (DOCK_STORAGE.test(low0) && !/\b(descargas|documentos|escritorio|imagenes|videos|carpeta)\b/.test(low0)) {
+    const tab = /duplicad|repetid/.test(low0) ? 'duplicados' : /basura|libera/.test(low0) ? 'basura' : /pesad/.test(low0) ? 'pesados' : 'resumen';
+    openStorage(tab);
+    return { done: true, say: 'Abro el gestor de almacenamiento 💾' };
+  }
   const r = runCommand(text);
   if (r.say) sendFox('fox:say', r.say);
   if (!r.done) {
     // El chat de Kitsu SIEMPRE lo resuelve la IA local (Ollama).
     sendBar('bar:busy', true);
     // Preguntas sobre tu PC (discos, hora, archivos, programas…) → asistente de PC con herramientas reales
-    let isPc = false;
-    try { isPc = config.pcAccess !== false && require('./features/project/router').classify(text, {}).route === 'pc'; } catch (e) {}
-    (isPc ? pcAsk(text) : brain.handle(text)).catch(() => {}).finally(() => sendBar('bar:busy', false));
+    let cls = { route: 'chat' };
+    try { cls = require('./features/project/router').classify(text, {}); } catch (e) {}
+    const low = String(text || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+    const pcOk = config.pcAccess !== false;
+    // PC (preguntas o acciones con herramientas reales) · internet con fuentes · charla con el cerebro
+    const job = pcOk && (cls.route === 'pc' || (DOCK_ACTION.test(low) && !['creative', 'design'].includes(cls.route))) && !cls.web ? pcAsk(text) : cls.web ? webAsk(text) : brain.handle(text);
+    job.catch(() => {}).finally(() => sendBar('bar:busy', false));
   }
   return r;
 });
@@ -1334,6 +1373,8 @@ const project = require('./features/project')({
   saveFile: async (name) => { const r = await dialog.showSaveDialog(pjWin && !pjWin.isDestroyed() ? pjWin : undefined, { title: 'Guardar diseño', defaultPath: path.join(app.getPath('documents'), name), filters: [{ name: 'Página HTML', extensions: ['html'] }] }); return r.canceled ? '' : r.filePath; },
   notify, say: (t) => sendFox('fox:say', t),
   translateFile: (f, lang, o) => translate.translateFile(f, lang, o),
+  freeMemory: (o) => freeMemory(o || {}),
+  openStorage: (t) => openStorage(t),
   // Ctrl+V: archivos copiados en el Explorador (CF_HDROP → FileNameW) o una imagen copiada
   readClipboard: () => {
     const { clipboard } = require('electron');
@@ -1425,6 +1466,22 @@ async function runSmoke() {
     openProject();
     pjWin.setPosition(-3000, -3000);
     await new Promise((r) => setTimeout(r, 9000));
+    if (process.env.KITSU_SMOKE === 'storage') {
+      openStorage(); stWin.setPosition(-3000, -3000);
+      await new Promise((r) => setTimeout(r, 4000));
+      const shot = async (n) => fs.writeFileSync(path.join(out, n), (await stWin.webContents.capturePage()).toPNG());
+      const dl = path.join(require('os').homedir(), 'Downloads');
+      lastScan = await storage.scan(dl, {});
+      await stWin.webContents.executeJavaScript(`S.root = ${JSON.stringify(dl)}; S.cur = S.root; S.scan = ${JSON.stringify({ ...lastScan, dupCands: undefined })}; renderTree(); renderBig();`);
+      await shot('st-1-resumen.png');
+      await stWin.webContents.executeJavaScript("tab('basura')"); await new Promise((r) => setTimeout(r, 12000)); await shot('st-2-basura.png');
+      res.dups = (await storage.duplicates(lastScan.dupCands)).length;
+      await stWin.webContents.executeJavaScript("tab('memoria')"); await new Promise((r) => setTimeout(r, 2500));
+      const fr = await freeMemory({}); res.free = { ram: (fr.ramFreed / 1024 ** 3).toFixed(2) + ' GB', vram: (fr.vramFreed / 1024 ** 3).toFixed(2) + ' GB' };
+      await stWin.webContents.executeJavaScript("loadMem()"); await new Promise((r) => setTimeout(r, 1500)); await shot('st-3-memoria.png');
+      res.scan = { files: lastScan.files, total: (lastScan.total / 1024 ** 3).toFixed(1) + ' GB', ms: lastScan.ms };
+      res.ok = true; fs.writeFileSync(path.join(out, 'resultado.json'), JSON.stringify(res, null, 2)); app.exit(0); return;
+    }
     if (process.env.KITSU_SMOKE === 'custom') {
       await new Promise((r) => setTimeout(r, 6000));
       const shot = async (n) => fs.writeFileSync(path.join(out, n), (await pjWin.webContents.capturePage()).toPNG());
@@ -1506,6 +1563,55 @@ function openTranslate() {
   tlWin.once('ready-to-show', () => { ensureOllama(); });
   tlWin.on('closed', () => { tlWin = null; });
 }
+// ================= Gestor de almacenamiento =================
+let stWin = null;
+const storage = require('./features/storage');
+function openStorage(tabName) {
+  if (stWin && !stWin.isDestroyed()) { focusWin(stWin); if (tabName) stWin.webContents.send('st:tab', tabName); return; }
+  stWin = toolWindow('storage.html', 'Kitsu · Almacenamiento', 1120, 760, '#0d0f14');
+  stWin.on('closed', () => { stWin = null; storage.cancel(); });
+  if (tabName) stWin.webContents.once('did-finish-load', () => stWin.webContents.send('st:tab', tabName));
+}
+let lastScan = null;
+ipcMain.on('st:win', (_e, w) => { if (!stWin) return; if (w === 'min') stWin.minimize(); else stWin.close(); });
+ipcMain.handle('st:drives', () => storage.drives());
+ipcMain.handle('st:pickFolder', async () => { const r = await dialog.showOpenDialog(stWin, { title: 'Elige la carpeta a analizar', properties: ['openDirectory'] }); return r.canceled ? '' : r.filePaths[0]; });
+ipcMain.handle('st:scan', async (_e, { root }) => { lastScan = await storage.scan(root, { onProgress: (p) => { if (stWin && !stWin.isDestroyed()) stWin.webContents.send('st:progress', p); } }); const { dupCands, ...rest } = lastScan; return rest; });
+ipcMain.handle('st:dups', (_e, o) => storage.duplicates(lastScan ? lastScan.dupCands : [], { includeSystem: !!(o && o.includeSystem), onProgress: (p) => { if (stWin && !stWin.isDestroyed()) stWin.webContents.send('st:dupprog', p); } }));
+ipcMain.handle('st:junk', () => storage.junkScan());
+ipcMain.handle('st:clean', async (_e, { ids }) => storage.junkClean(Array.isArray(ids) ? ids : []));
+ipcMain.handle('st:remove', async (_e, { files }) => storage.remove(Array.isArray(files) ? files : []));
+ipcMain.handle('st:reveal', (_e, { file }) => { if (file && fs.existsSync(file)) shell.showItemInFolder(file); return true; });
+ipcMain.handle('st:procs', () => storage.processes());
+ipcMain.handle('st:kill', (_e, { pid }) => storage.killProc(+pid));
+ipcMain.handle('st:mem', async () => {
+  const os_ = require('os'); let g = null, model = '';
+  try { g = (await require('./features/project/hw').nvidiaSmi())[0]; } catch (e) {}
+  try { const ps = await fetch(OLLAMA_URL + '/api/ps', { signal: AbortSignal.timeout(2500) }).then((r) => r.json()); model = (ps.models || []).map((m) => m.name).join(', '); } catch (e) {}
+  return { ramFree: os_.freemem(), ramTotal: os_.totalmem(), vramUsed: g ? g.vramUsed : 0, vramTotal: g ? g.vramTotal : 0, gpu: g ? g.name : '', model };
+});
+ipcMain.handle('st:free', (_e, o) => freeMemory({ closeOllama: !!(o && o.closeOllama) }));
+ipcMain.handle('st:auto', () => ({ ...(config.storageAuto || {}), closeOllama: config.closeOllamaOnExit !== false }));
+ipcMain.handle('st:setAuto', (_e, o) => { config.storageAuto = { ...(config.storageAuto || {}), weekly: !!o.weekly, warn: o.warn !== false }; config.closeOllamaOnExit = o.closeOllama !== false; saveConfig(); return true; });
+// Automático: limpieza semanal de basura segura + aviso de poco espacio (revisa cada 6 h)
+async function storageAutoTick() {
+  const a = config.storageAuto || {};
+  try {
+    if (a.weekly && (!a.last || Date.now() - a.last > 7 * 864e5) && !gamingActive) {
+      const ids = storage.JUNK.filter((j) => j.safe && !j.admin && !j.recycle).map((j) => j.id);
+      const r = await storage.junkClean(ids);
+      config.storageAuto = { ...a, last: Date.now(), lastFreed: r.freed }; saveConfig();
+      if (r.freed > 200 * 1024 ** 2) notify('Kitsu · limpieza semanal', `Liberé ${(r.freed / 1024 ** 3).toFixed(1)} GB de basura (temporales y cachés).`);
+    }
+    if (a.warn !== false) {
+      for (const d of await storage.drives()) if (d.size && d.free / d.size < 0.1 && (!a['warned' + d.letter] || Date.now() - a['warned' + d.letter] > 864e5)) {
+        config.storageAuto = { ...(config.storageAuto || {}), ['warned' + d.letter]: Date.now() }; saveConfig();
+        notify('Kitsu · poco espacio en ' + d.letter, `Solo quedan ${(d.free / 1024 ** 3).toFixed(1)} GB libres. Abre el gestor de almacenamiento para ver qué ocupa más.`);
+      }
+    }
+  } catch (e) {}
+}
+
 function openTron() {
   if (tronWin && !tronWin.isDestroyed()) { focusWin(tronWin); return; }
   tronWin = toolWindow('tron.html', 'Kitsu · Limpieza profunda', 1000, 760, '#070b12');
@@ -1667,6 +1773,34 @@ async function resolveOllamaModel(force) {
 }
 
 // Al cerrar Kitsu: liberar la GPU (whisper + modelo de Ollama). Lo pidió el usuario.
+// ================= Liberar VRAM y RAM (botón y al salir) =================
+const memNow = async () => {
+  let vram = 0; try { const g = await require('./features/project/hw').nvidiaSmi(); if (g[0]) vram = g[0].vramUsed; } catch (e) {}
+  return { ramFree: require('os').freemem(), ramTotal: require('os').totalmem(), vramUsed: vram };
+};
+/** Descarga la IA de la GPU, detiene motores ociosos, vacía cachés de Kitsu y recorta la RAM de los procesos. */
+async function freeMemory({ closeOllama = false, deep = true } = {}) {
+  const before = await memNow();
+  try { const ps = await fetch(OLLAMA_URL + '/api/ps', { signal: AbortSignal.timeout(3000) }).then((r) => r.json()); for (const m of ps.models || []) await fetch(OLLAMA_URL + '/api/generate', { method: 'POST', body: JSON.stringify({ model: m.name, keep_alive: 0 }), signal: AbortSignal.timeout(8000) }).catch(() => {}); } catch (e) {}
+  try { if (!(transcribe.isLive && transcribe.isLive())) transcribe.stopLive(); } catch (e) {}
+  try { if (!translate.busy()) translate.cancelAll(); } catch (e) {}
+  try { const { session } = require('electron'); await session.defaultSession.clearCache(); } catch (e) {}
+  for (const w of BaseWindow.getAllWindows()) { try { if (w.webContents) w.webContents.session.clearCache(); } catch (e) {} }
+  if (closeOllama) { const { spawnSync } = require('child_process'); for (const img of ['llama-server.exe', 'ollama app.exe', 'ollama.exe']) { try { spawnSync('taskkill', ['/IM', img, '/F'], { windowsHide: true, timeout: 4000 }); } catch (e) {} } }
+  if (deep && process.platform === 'win32') {
+    // Recorta el «working set» de los procesos de tu usuario: Windows recupera la RAM que no están usando (como Mem Reduct), sin cerrar nada.
+    const ps = `Add-Type -Namespace K -Name M -MemberDefinition '[DllImport("psapi.dll")] public static extern bool EmptyWorkingSet(IntPtr h);'; $me = [Security.Principal.WindowsIdentity]::GetCurrent().Name; Get-Process -IncludeUserName -ErrorAction SilentlyContinue | Where-Object { $_.UserName -eq $me } | ForEach-Object { try { [K.M]::EmptyWorkingSet($_.Handle) | Out-Null } catch {} }`;
+    await new Promise((r) => require('child_process').execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', Buffer.from(ps, 'utf16le').toString('base64')], { windowsHide: true, timeout: 30000 }, () => r()));
+  }
+  await new Promise((r) => setTimeout(r, 1500));
+  const after = await memNow();
+  const res = { ramFreed: Math.max(0, after.ramFree - before.ramFree), vramFreed: Math.max(0, before.vramUsed - after.vramUsed), before, after };
+  const fmt = (b) => (b / 1024 ** 3).toFixed(1) + ' GB';
+  try { notify('Kitsu · memoria liberada', `RAM: +${fmt(res.ramFreed)} libres (${fmt(after.ramFree)} disponibles) · VRAM: −${fmt(res.vramFreed)}${closeOllama ? ' · Ollama cerrado' : ''}`); } catch (e) {}
+  return res;
+}
+ipcMain.handle('ln:free', () => freeMemory({}));
+
 function freeGpuAndEngines() {
   try { transcribe.stopLive(); } catch (e) {}        // mata el proceso de whisper
   try { project.stop(); project.freeMemory(); } catch (e) {}   // detiene el agente y sus comandos
@@ -1674,7 +1808,8 @@ function freeGpuAndEngines() {
   const { spawnSync } = require('child_process');
   const kill = (img) => { try { spawnSync('taskkill', ['/IM', img, '/F'], { windowsHide: true, timeout: 4000 }); } catch (e) {} };
   kill('llama-server.exe');                            // libera YA el modelo de la GPU
-  if (ollamaSpawnedByKitsu) kill('ollama.exe');        // apaga el servidor SOLO si lo arrancó Kitsu
+  // Al salir: Ollama se cierra con Kitsu (y vuelve a arrancar cuando abras Kitsu). Desactivable en el menú.
+  if (config.closeOllamaOnExit !== false) { kill('ollama app.exe'); kill('ollama.exe'); } else if (ollamaSpawnedByKitsu) kill('ollama.exe');
 }
 
 ipcMain.on('tr:live-start', () => { ensureOllama(); transcribe.startLive(); });
@@ -2120,6 +2255,7 @@ app.whenReady().then(() => {
   config.langEff = require('./features/lang').resolve(config.lang, app.getLocale());
   if (config.ollamaCtx) { process.env.KITSU_NUM_CTX = String(config.ollamaCtx); process.env.KITSU_KEEP_ALIVE = config.ollamaKeepAlive || '30m'; if (config.mainModel) process.env.KITSU_MAIN_MODEL = config.mainModel; }
   setTimeout(() => tuneOllama(), 6000);
+  setTimeout(storageAutoTick, 90000); setInterval(storageAutoTick, 6 * 3600e3);
   if (config.wake) voice.start();
   startAudioSources();
   if (config.gaming) game.start();

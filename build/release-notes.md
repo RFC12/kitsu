@@ -12,6 +12,10 @@
 > Los archivos con número de versión (`Kitsu-Instalador-X.Y.Z.exe`, `latest.yml`, `.blockmap`) los usa el actualizador automático.
 
 ## ✨ Novedades
+- **💾 Gestor de almacenamiento**: qué carpetas y archivos consumen más gigas, con navegación por carpetas. Ranking de **archivos pesados**, limpieza de **basura segura** (temporales, cachés de shaders, navegadores, apps y programación, volcados, Windows Update) y **duplicados idénticos** comparados por contenido. También **procesos** que más RAM usan y modo **automático** (limpieza semanal y aviso de poco espacio).
+- **🧹 Liberar VRAM y RAM** con un botón (en la tarjeta de GPU, el lanzador, el gestor o diciendo «libera la memoria»). **Al salir de Kitsu se libera todo y Ollama se cierra**; vuelve a arrancar cuando abres Kitsu.
+- **🌍 OCR de fotos mucho más pulido**: en fotos lee con el modelo de visión y afina la posición con el OCR de Windows. Borra solo las letras conservando sombras y textura, traduce cada línea con contexto y respeta tamaño, grosor, color y mayúsculas.
+- **💬 Chat del zorro más capaz**: entiende cualquier petición de acción sobre tu PC (instalar, crear, mover, comprimir, revisar…), busca en internet con fuentes y abre el gestor o libera memoria con tus palabras.
 - **🌐 Idioma del asistente**: botón de idioma junto a «Tema» (por defecto el de tu Windows). Kitsu responde, razona y explica lo que hace en Español, English, Português, Français, Deutsch, Italiano, 日本語, 中文, 한국어 o Русский. Las fechas se escriben ya en tu idioma para que nunca salgan mal traducidas.
 - **🎨 Personalizar Kitsu** (clic en el logo): tema (Sistema, Oscuro, Claro, Negro), color propio, fondo (Liso, Resplandor, Aurora, Cuadrícula), esquinas, tamaño y tipo de letra, densidad, mensajes minimalistas, ancho del chat, avatar, animaciones, cómo se ve el razonamiento (plegado, abierto u oculto) y **qué hace un clic en el zorro** (abrir el chat, abrir el lanzador o nada). También se aplica al lanzador.
 - **🖥️ Tarjeta de GPU en vivo**: icono de tarjeta gráfica con el color del fabricante (NVIDIA, AMD, Intel), uso de la GPU, VRAM y RAM, y **en qué % de la GPU está la IA**.

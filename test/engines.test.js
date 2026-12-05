@@ -54,3 +54,17 @@ test('router: el modelo principal se usa en todas las rutas compatibles', () => 
   const inst = [{ name: 'qwen2.5-coder:7b', tools: true }, { name: 'qwen3-vl:8b-instruct', tools: true, vision: true }];
   for (const route of ['chat', 'pc', 'agent', 'vision']) assert.strictEqual(chooseModel({ route, kind: 'general' }, inst, { preferred: 'qwen3-vl:8b-instruct' }).model, 'qwen3-vl:8b-instruct', route);
 });
+test('almacenamiento: escanea, encuentra pesados y duplicados idénticos (no solo mismo tamaño)', async () => {
+  const S = require('../src/features/storage');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'st-'));
+  const a = Buffer.alloc(2 * 1024 * 1024, 7), b = Buffer.alloc(2 * 1024 * 1024, 9);
+  fs.mkdirSync(path.join(dir, 'x')); fs.writeFileSync(path.join(dir, 'uno.bin.txt'), a); fs.writeFileSync(path.join(dir, 'x', 'copia.txt'), a); fs.writeFileSync(path.join(dir, 'otro.txt'), b);
+  const r = await S.scan(dir, {});
+  assert.strictEqual(r.files, 3);
+  assert.ok(r.big[0].s >= 2 * 1024 * 1024);
+  const d = await S.duplicates(r.dupCands);
+  assert.strictEqual(d.length, 1);
+  assert.strictEqual(d[0].files.length, 2);
+  assert.ok(!d[0].files.some((x) => /otro/.test(x.f)), 'mismo tamaño pero distinto contenido no es duplicado');
+  assert.ok(S.JUNK.every((j) => j.id && j.name));
+});

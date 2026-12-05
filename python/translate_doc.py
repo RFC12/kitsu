@@ -109,8 +109,10 @@ def _batch(items):
         return [_tagged(items[0]) if '<r1>' in items[0] or '<r2>' in items[0] else _one(items[0])]
     schema = {'type': 'object', 'required': ['t'],
               'properties': {'t': {'type': 'array', 'items': {'type': 'string'}, 'minItems': n, 'maxItems': n}}}
-    user = ('Translate these ' + str(n) + ' items into ' + TARGET + '. Return JSON {"t": [...]} with exactly '
-            + str(n) + ' strings, same order.\n\n' + json.dumps(items, ensure_ascii=False))
+    user = ('Translate these ' + str(n) + ' items into ' + TARGET + '. They are consecutive pieces of the SAME document or image '
+            '(lines of a label, sign, menu or screen in reading order): use them as context so each line is translated coherently, '
+            'but translate each item separately and keep its approximate length. Keep medicine names, doses, codes and numbers exactly. '
+            'Return JSON {"t": [...]} with exactly ' + str(n) + ' strings, same order.\n\n' + json.dumps(items, ensure_ascii=False))
     try:
         arr = json.loads(_chat(user, schema, sum(len(x) for x in items))).get('t')
         if isinstance(arr, list) and len(arr) == n and all(isinstance(x, str) for x in arr):
@@ -348,10 +350,125 @@ def vlm_lines(png_bytes, w, h):
     return res
 
 
-def read_lines(png_bytes, w, h):
-    """Windows OCR primero (rápido y exacto); si falla o no ve nada, el modelo de visión."""
+def merge_same_line(lines):
+    """Une los trozos que el OCR separa en un mismo renglón (fotos con perspectiva o espacios grandes)."""
+    rows = []
+    for l in sorted(lines, key=lambda l: (l[1] + l[3]) / 2):
+        h = l[3] - l[1]; cy = (l[1] + l[3]) / 2
+        for r in rows:
+            rh = sum(x[3] - x[1] for x in r) / len(r); rcy = sum((x[1] + x[3]) / 2 for x in r) / len(r)
+            if abs(cy - rcy) < 0.45 * max(h, rh) and 0.6 <= h / max(rh, 1) <= 1.65:
+                r.append(l); break
+        else:
+            rows.append([l])
+    out = []
+    for r in rows:
+        r.sort(key=lambda l: l[0])
+        cur = list(r[0])
+        for l in r[1:]:
+            h = max(l[3] - l[1], cur[3] - cur[1])
+            if l[0] - cur[2] <= 3.2 * h:
+                cur = [cur[0], min(cur[1], l[1]), max(cur[2], l[2]), max(cur[3], l[3]), (cur[4] + ' ' + l[4]).strip()]
+            else:
+                out.append(tuple(cur)); cur = list(l)
+        out.append(tuple(cur))
+    return out
+
+
+def _is_photo(png_bytes):
+    """Foto real (muchos colores, luz y textura) frente a captura de pantalla o documento (pocos colores planos)."""
     try:
-        lines = ocr_lines(png_bytes)
+        from PIL import Image
+        im = Image.open(io.BytesIO(png_bytes)).convert('RGB'); im.thumbnail((240, 240))
+        px = list(im.getdata()); q = set((r >> 3, g >> 3, b >> 3) for r, g, b in px)
+        return len(q) / max(1, len(px)) > 0.045      # foto ≈ 0.08 · captura de pantalla ≈ 0.016
+    except Exception:
+        return False
+
+
+def _windows_lines(png_bytes, w, h):
+    scale = 1.0; data = png_bytes
+    if max(w, h) < 2000:
+        from PIL import Image
+        scale = 2.0 if max(w, h) < 1400 else 1.5
+        im = Image.open(io.BytesIO(png_bytes)).convert('RGB').resize((int(w * scale), int(h * scale)), Image.LANCZOS)
+        b = io.BytesIO(); im.save(b, 'PNG'); data = b.getvalue()
+    lines = ocr_lines(data)
+    return merge_same_line([(l[0] / scale, l[1] / scale, l[2] / scale, l[3] / scale, l[4]) for l in lines])
+
+
+def align_with_ocr(vlm, ocr):
+    """Cada línea del modelo de visión toma la altura/posición vertical exacta de la línea de Windows que dice lo mismo;
+    las que no coinciden se corrigen con el desplazamiento medio observado."""
+    import difflib
+    if not ocr:
+        return vlm
+    norm = lambda t: re.sub(r'[^a-z0-9]', '', t.lower())
+    pairs = []
+    for vi, v in enumerate(vlm):
+        vh = max(4, v[3] - v[1]); a = norm(v[4])
+        for oi, o in enumerate(ocr):
+            dy = ((o[1] + o[3]) / 2) - ((v[1] + v[3]) / 2)
+            if abs(dy) > 1.3 * vh:
+                continue
+            bb = norm(o[4])
+            if not a or not bb:
+                continue
+            sc = difflib.SequenceMatcher(None, a, bb).ratio()
+            if bb in a or a in bb:
+                sc = max(sc, 0.5 + 0.5 * min(len(a), len(bb)) / max(len(a), len(bb)))
+            if sc >= 0.45:
+                pairs.append((sc - 0.45 * abs(dy) / vh, vi, oi, dy))
+    pairs.sort(reverse=True)
+    match, usedo = {}, set()
+    for score, vi, oi, dy in pairs:                   # emparejado uno a uno, de la mejor pareja a la peor
+        if vi in match or oi in usedo:
+            continue
+        match[vi] = (oi, dy); usedo.add(oi)
+    shifts = [m[1] for m in match.values()]
+    out_l = []
+    for vi, v in enumerate(vlm):
+        if vi in match:
+            o = ocr[match[vi][0]]
+            out_l.append((min(v[0], o[0]), o[1], max(v[2], o[2]), o[3], v[4], True))
+        else:
+            out_l.append((v[0], v[1], v[2], v[3], v[4], False))
+    if not shifts:
+        return vlm
+    shifts.sort(); dy = shifts[len(shifts) // 2]
+    res = [(l[0], l[1], l[2], l[3], l[4]) if l[5] else (l[0], l[1] + dy, l[2], l[3] + dy, l[4]) for l in out_l]
+    out('INFO', 'Posiciones afinadas con el OCR de Windows (%d de %d líneas, desplazamiento %+.0f px)' % (len(shifts), len(vlm), dy))
+    return res
+
+
+def read_lines(png_bytes, w, h):
+    """Fotos → modelo de visión (lee bien texto curvo, con perspectiva o poca luz).
+    Capturas y documentos → OCR de Windows (rápido y exacto; amplía la imagen si la letra es pequeña). Cada uno respalda al otro."""
+    if os.environ.get('KITSU_VISION_MODEL') and _is_photo(png_bytes):
+        try:
+            out('INFO', 'Es una foto: leo el texto con el modelo de visión (más preciso en fotos)...')
+            v = vlm_lines(png_bytes, w, h)
+            if v:
+                try:
+                    return align_with_ocr(v, _windows_lines(png_bytes, w, h))   # texto del modelo + posición exacta de Windows
+                except Exception as e:
+                    out('INFO', 'sin alinear con el OCR de Windows: %s' % str(e)[:60])
+                    return v
+        except Exception as e:
+            out('INFO', 'El modelo de visión no pudo (%s); uso el OCR de Windows' % str(e)[:60])
+    try:
+        scale = 1.0
+        data = png_bytes
+        if max(w, h) < 2000:                          # la letra pequeña se lee mucho mejor ampliada
+            from PIL import Image
+            scale = 2.0 if max(w, h) < 1400 else 1.5
+            im = Image.open(io.BytesIO(png_bytes)).convert('RGB')
+            im = im.resize((int(w * scale), int(h * scale)), Image.LANCZOS)
+            b = io.BytesIO(); im.save(b, 'PNG'); data = b.getvalue()
+        lines = ocr_lines(data)
+        if scale != 1.0:
+            lines = [(l[0] / scale, l[1] / scale, l[2] / scale, l[3] / scale, l[4]) for l in lines]
+        lines = merge_same_line(lines)
         if lines:
             return lines
         out('INFO', 'El OCR de Windows no vio texto; lo leo con el modelo de visión...')
@@ -449,54 +566,251 @@ def _wrap(draw, text, font, max_w):
     return lines or ['']
 
 
-def paint_translation(img, blocks, translations):
-    """Borra el texto original de cada bloque y escribe la traduccion en su mismo sitio y color."""
+def _boxblur(a, r):
+    """Desenfoque de caja rápido (imagen integral). a: HxW o HxWxC float."""
     import numpy as np
-    from PIL import ImageDraw, ImageFont
+    r = int(max(1, r))
+    pad = [(r + 1, r), (r + 1, r)] + ([(0, 0)] if a.ndim == 3 else [])
+    c = np.pad(a, pad, mode='edge').cumsum(0).cumsum(1)
+    H, W = a.shape[:2]
+    k = 2 * r + 1
+    return (c[k:k + H, k:k + W] - c[:H, k:k + W] - c[k:k + H, :W] + c[:H, :W]) / float(k * k)
+
+
+def _inpaint(arr, mask):
+    """Rellena los píxeles de 'mask' con el fondo que los rodea (conserva sombras, degradados y textura suave)."""
+    import numpy as np
+    out = arr.astype('float32').copy()
+    keep = (~mask).astype('float32')
+    todo = mask.copy()
+    for r in (2, 4, 8, 16, 32, 64):
+        if not todo.any():
+            break
+        num = _boxblur(out * keep[..., None], r)
+        den = _boxblur(keep, r)
+        ok = todo & (den > 0.08)
+        fill = num / np.maximum(den, 1e-6)[..., None]
+        out[ok] = fill[ok]
+        keep[ok] = 1.0; todo &= ~ok
+    # suaviza un poco solo dentro de la zona borrada para que no se note el parche
+    soft = _boxblur(out, 1)
+    out[mask] = soft[mask]
+    return out
+
+
+def _otsu(vals):
+    import numpy as np
+    hist, _ = np.histogram(vals, bins=64, range=(0, 256))
+    tot = vals.size; sum_all = (hist * np.arange(64)).sum(); wb = 0; sb = 0; best = (0, 32)
+    for t in range(64):
+        wb += hist[t]
+        if wb == 0 or wb == tot:
+            continue
+        sb += t * hist[t]; mb = sb / wb; mf = (sum_all - sb) / (tot - wb)
+        v = wb * (tot - wb) * (mb - mf) ** 2
+        if v > best[0]:
+            best = (v, t)
+    return (best[1] + 0.5) * 4
+
+
+def _line_info(arr, box):
+    """Letra y fondo por contraste dentro de la propia caja (Otsu); caja ajustada a la tinta real; máscara para borrar."""
+    import numpy as np
+    H, Wd = arr.shape[:2]
+    x0, y0, x1, y1 = [int(round(v)) for v in box]
+    x0, y0, x1, y1 = max(0, x0), max(0, y0), min(Wd, x1), min(H, y1)
+    if x1 - x0 < 3 or y1 - y0 < 3:
+        return None
+    inner = arr[y0:y1, x0:x1, :3].astype('float32')
+    lum = inner @ np.array([0.299, 0.587, 0.114], dtype='float32')
+    thr = _otsu(lum)
+    dark = lum < thr
+    ink_dark = dark.mean() < 0.5                                # la letra es el tono minoritario
+    ink = dark if ink_dark else ~dark
+    if ink.mean() < 0.01:
+        return None
+    il = lum[ink]; cut = np.percentile(il, 25) if ink_dark else np.percentile(il, 75)
+    core = inner[ink][(il <= cut) if ink_dark else (il >= cut)]      # el núcleo de la letra, sin el antialias
+    fg = np.median(core if len(core) else inner[ink], axis=0); bg = np.median(inner[~ink], axis=0)
+    if abs(float(fg @ [0.299, 0.587, 0.114]) - float(bg @ [0.299, 0.587, 0.114])) < 28:
+        return None                                              # sin contraste: no es texto legible
+    # Caja ajustada: filas y columnas con tinta de verdad
+    rows = np.where(ink.mean(1) > 0.04)[0]; cols = np.where(ink.mean(0) > 0.02)[0]
+    if len(rows) and len(cols):
+        tight = (x0 + int(cols[0]), y0 + int(rows[0]), x0 + int(cols[-1]) + 1, y0 + int(rows[-1]) + 1)
+    else:
+        tight = (x0, y0, x1, y1)
+    h = max(4, tight[3] - tight[1]); pad = max(3, int(h * 0.45))
+    X0, Y0, X1, Y1 = max(0, tight[0] - pad), max(0, tight[1] - pad), min(Wd, tight[2] + pad), min(H, tight[3] + pad)
+    reg = arr[Y0:Y1, X0:X1, :3].astype('float32')
+    rl = reg @ np.array([0.299, 0.587, 0.114], dtype='float32')
+    m = (rl < thr) if ink_dark else (rl >= thr)
+    m &= np.abs(reg - bg).sum(axis=2) > 40
+    ratio = float(ink[rows[0]:rows[-1] + 1].mean()) if len(rows) else 0
+    return {'rect': (X0, Y0, X1, Y1), 'ink': m, 'bg': tuple(int(v) for v in bg), 'fg': tuple(int(v) for v in fg), 'bold': ratio > 0.31, 'tight': tight}
+
+
+def _font_for(bold, size):
+    from PIL import ImageFont
+    base = _font_path()
+    if not base:
+        return ImageFont.load_default()
+    if bold:
+        b = re.sub(r'segoeui\.ttf$', 'segoeuib.ttf', base, flags=re.I)
+        b = re.sub(r'arial\.ttf$', 'arialbd.ttf', b, flags=re.I)
+        if os.path.exists(b):
+            base = b
+    try:
+        return ImageFont.truetype(base, max(6, int(size)))
+    except Exception:
+        return ImageFont.truetype(_font_path(), max(6, int(size)))
+
+
+def _draw_fitted(img, text, box, fg, bold, max_right, src=''):
+    """Escribe 'text' ocupando la altura de la línea original; si es más largo, lo estrecha (hasta 60 %) antes de encoger."""
+    from PIL import Image, ImageDraw
+    x0, y0, x1, y1 = box
+    h = max(6, y1 - y0); bw = max(8, x1 - x0)
+    room = max(bw, min(max_right - x0, bw * 1.15))
+    size = h * 1.08
+    import unicodedata
+    plain = ''.join(c for c in unicodedata.normalize('NFD', text) if unicodedata.category(c) != 'Mn')   # los acentos no cuentan para la altura
+    # Tamaño calculado con la MISMA referencia que el texto original: mayúsculas (H) y, si las tenía, letras que bajan (g)
+    sp = ''.join(c for c in unicodedata.normalize('NFD', src or text) if unicodedata.category(c) != 'Mn')
+    ref = ('H' if any(c.isupper() or c.isdigit() for c in sp) else 'x') + ('g' if re.search(r'[gjpqy]', sp) else '')
+    for _ in range(40):
+        font = _font_for(bold, size)
+        rl_, rt_, rr_, rb_ = font.getbbox(ref)
+        if rb_ - rt_ <= h * 1.0 or size <= 7:
+            break
+        size *= 0.97
+    pl, pt, pr, pb = font.getbbox(plain)
+    pt = min(pt, rt_)
+    l, t, r, bt = font.getbbox(text)
+    tw, th = r - l, bt - t
+    scale = min(1.0, room / max(tw, 1))
+    while scale < 0.6 and size > 7:                   # demasiado largo incluso estrechado: entonces sí, más pequeño
+        size *= 0.92; font = _font_for(bold, size)
+        l, t, r, bt = font.getbbox(text); tw, th = r - l, bt - t
+        scale = min(1.0, room / max(tw, 1))
+    layer = Image.new('RGBA', (tw + 4, th + 4), (0, 0, 0, 0))
+    ImageDraw.Draw(layer).text((2 - l, 2 - t), text, font=font, fill=tuple(fg) + (255,))
+    if scale < 0.999:
+        layer = layer.resize((max(1, int((tw + 4) * scale)), th + 4), Image.LANCZOS)
+    oy = int(round(y0 - (rt_ - t) - 2))   # alinea la parte alta de las letras con la línea original
+    img.paste(layer, (int(round(x0)) - 2, oy), layer)
+
+
+def _match_case(src, tr):
+    letters = [c for c in src if c.isalpha()]
+    if letters and sum(c.isupper() for c in letters) / len(letters) > 0.8:
+        return tr.upper()
+    return tr
+
+
+def snap_lines(arr, lines):
+    """Recoloca cada caja (sobre todo las del modelo de visión, algo imprecisas) en el renglón de tinta real más cercano."""
+    import numpy as np
+    H, Wd = arr.shape[:2]
+    lum_all = arr[..., :3].astype('float32') @ np.array([0.299, 0.587, 0.114], dtype='float32')
+    out = []
+    for l in lines:
+        x0, y0, x1, y1, t = l
+        h = max(6.0, y1 - y0)
+        X0, X1 = max(0, int(x0)), min(Wd, int(x1))
+        W0, W1 = max(0, int(y0 - 0.5 * h)), min(H, int(y1 + 0.5 * h))
+        if X1 - X0 < 4 or W1 - W0 < 6:
+            out.append(l); continue
+        win = lum_all[W0:W1, X0:X1]
+        thr = _otsu(win)
+        dark = win < thr
+        ink = dark if dark.mean() < 0.5 else ~dark
+        prof = ink.mean(1)
+        on = prof > max(0.06, float(prof.max()) * 0.25)
+        bands, start = [], None
+        for i, v in enumerate(list(on) + [False]):
+            if v and start is None:
+                start = i
+            elif not v and start is not None:
+                if i - start >= max(3, h * 0.3):
+                    bands.append((start, i))
+                start = None
+        if not bands:
+            out.append(l); continue
+        cy = (y0 + y1) / 2 - W0
+        oy0, oy1 = y0 - W0, y1 - W0
+        def overlap(b):
+            return max(0.0, min(b[1], oy1) - max(b[0], oy0)) / max(1.0, b[1] - b[0])
+        cands = [b for b in bands if overlap(b) >= 0.4 and 0.45 * h <= (b[1] - b[0]) <= 1.4 * h]
+        if not cands:
+            out.append(l); continue
+        bs = max(cands, key=lambda b: overlap(b) - abs((b[0] + b[1]) / 2 - cy) / h)
+        if abs((bs[0] + bs[1]) / 2 - cy) > h * 0.5:
+            out.append(l); continue
+        out.append((x0, W0 + bs[0], x1, W0 + bs[1], t))
+    return out
+
+
+def paint_translation(img, blocks, translations):
+    """Borra solo las letras originales (rellenando con el fondo real) y escribe la traducción con la misma altura, grosor y color."""
+    import numpy as np
+    from PIL import Image, ImageDraw
     arr = np.array(img.convert('RGB'))
-    draw = ImageDraw.Draw(img)
-    fpath = _font_path()
     Wd, H = img.size
     plans = []
+    mask = np.zeros(arr.shape[:2], dtype=bool)
+    protect = np.zeros(arr.shape[:2], dtype=bool)
+    for b, tr in zip(blocks, translations):           # las líneas que no cambian no se pueden manchar
+        if not tr.strip() or tr.strip() == b['text'].strip():
+            for l in b['lines']:
+                x0, y0, x1, y1 = [int(round(v)) for v in l[:4]]
+                protect[max(0, y0):max(0, y1), max(0, x0):max(0, x1)] = True
     for b, tr in zip(blocks, translations):
-        if tr.strip() == b['text'].strip():
-            continue                                  # no cambio: no se toca la imagen
-        cols = [_colors(arr, l[:4]) for l in b['lines']]
-        plans.append((b, tr, cols))
-    for b, tr, cols in plans:                         # 1) tapar el texto original
-        for l, (bg, fg) in zip(b['lines'], cols):
-            draw.rectangle([l[0] - 2, l[1] - 2, l[2] + 2, l[3] + 2], fill=bg)
-    for b, tr, cols in plans:                         # 2) escribir la traduccion
+        if not tr.strip() or tr.strip() == b['text'].strip():
+            continue                                  # no cambió: no se toca la imagen
+        infos = [_line_info(arr, l[:4]) for l in b['lines']]
+        for info in infos:
+            if not info:
+                continue
+            X0, Y0, X1, Y1 = info['rect']
+            m = info['ink']
+            grow = _boxblur(m.astype('float32'), max(2, int((Y1 - Y0) * 0.06))) > 0.015      # dilata la tinta (bordes suavizados)
+            mask[Y0:Y1, X0:X1] |= grow
+        plans.append((b, _match_case(b['text'], tr.strip()), infos))
+    if not plans:
+        return 0
+    mask &= ~protect
+    clean = _inpaint(arr.astype('float32'), mask)                # 1) borrar el texto original
+    img.paste(Image.fromarray(np.clip(clean, 0, 255).astype('uint8')))
+    draw = ImageDraw.Draw(img)
+    for b, tr, infos in plans:                                   # 2) escribir la traducción
         ls = b['lines']
-        x0, y0, x1, y1 = b['box']
-        hs = sorted(l[3] - l[1] for l in ls)
-        lh = hs[len(hs) // 2]
-        pitch = (ls[-1][1] - ls[0][1]) / (len(ls) - 1) if len(ls) > 1 else lh * 1.3
-        centered = len(ls) > 1 and max(abs(l[0] - x0) for l in ls) > lh * 0.8 and \
-            max(abs((l[0] + l[2]) / 2 - (x0 + x1) / 2) for l in ls) < lh
-        max_w = max(x1 - x0, 20)
-        if len(ls) == 1:                              # una sola linea: puede crecer algo a la derecha
-            max_w = min(max_w * 1.25, Wd - x0 - 4)
-        size = max(8, int(round(lh * 1.05)))
-        fg = cols[0][1]
-        while True:
-            font = ImageFont.truetype(fpath, size) if fpath else ImageFont.load_default()
-            wrapped = _wrap(draw, tr, font, max_w)
-            step = max(pitch * size / max(lh * 1.05, 1), size * 1.15) if len(ls) > 1 else size * 1.2
-            step = min(step, pitch) if len(ls) > 1 and len(wrapped) <= len(ls) else size * 1.18
-            fits_w = all(draw.textlength(w_, font=font) <= max_w + 1 for w_ in wrapped)
-            fits_h = len(wrapped) * step <= max((y1 - y0) + lh * 0.45, lh * 1.3)
-            if (fits_w and fits_h) or size <= 8:
-                break
-            size -= 1
-        asc = font.getbbox('Ag')
-        y = y0 - asc[1] + max(0, (lh - (asc[3] - asc[1])) / 2) if len(wrapped) == 1 else y0 - asc[1] * 0.5
-        for w_ in wrapped:
-            wl = draw.textlength(w_, font=font)
-            x = x0 + ((x1 - x0) - wl) / 2 if centered else x0
-            draw.text((x, y), w_, fill=fg, font=font)
-            y += step
+        good = [i for i in infos if i]
+        fg = good[0]['fg'] if good else (0, 0, 0)
+        bold = sum(1 for i in good if i['bold']) > len(good) / 2
+        right_limit = Wd - 4
+        if len(ls) == 1:
+            _draw_fitted(img, tr, (good[0]['tight'] if good else ls[0][:4]), fg, bold, right_limit, b['text'])
+            continue
+        # Párrafo: reparte el texto traducido en las mismas líneas (igual número y posición)
+        words = tr.split()
+        widths = [max(1, l[2] - l[0]) for l in ls]
+        total = float(sum(widths)); out_lines, i = [], 0
+        for k, w in enumerate(widths):
+            n = len(words) - i if k == len(widths) - 1 else int(round(len(words) * w / total))
+            out_lines.append(' '.join(words[i:i + max(0, n)])); i += max(0, n)
+        for l, t, inf in zip(ls, out_lines, infos):
+            if t.strip():
+                _draw_fitted(img, t, (inf['tight'] if inf else l[:4]), fg, bold, right_limit, l[4])
     return len(plans)
+
+
+def _label_like(lines):
+    """Fotos de etiquetas, carteles, menús, interfaces: líneas cortas → mejor traducir línea por línea."""
+    if not lines:
+        return False
+    words = [len(l[4].split()) for l in lines]
+    return sum(words) / len(words) <= 6
 
 
 def do_image(src, dst):
@@ -506,7 +820,17 @@ def do_image(src, dst):
     work = img.convert('RGB')
     buf = io.BytesIO(); work.save(buf, 'PNG')
     out('INFO', 'Leyendo el texto de la imagen (OCR)...')
-    blocks = group_lines(read_lines(buf.getvalue(), work.width, work.height))
+    lines = read_lines(buf.getvalue(), work.width, work.height)
+    try:
+        import numpy as np
+        lines = snap_lines(np.array(work), lines)
+    except Exception as e:
+        out('INFO', 'ajuste fino omitido: %s' % str(e)[:60])
+    if _label_like(lines):
+        out('INFO', 'Etiqueta o cartel: traduzco línea por línea para que cada texto quede en su sitio')
+        blocks = [{'lines': [l], 'text': l[4], 'box': tuple(l[:4])} for l in sorted(lines, key=lambda l: (round(l[1] / 8), l[0]))]
+    else:
+        blocks = group_lines(lines)
     if not blocks:
         raise RuntimeError('No encontre texto legible en la imagen')
     out('INFO', '%d bloques de texto' % len(blocks))

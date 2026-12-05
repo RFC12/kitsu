@@ -1,7 +1,7 @@
 {
   "name": "kitsu-zorrito",
   "productName": "Kitsu",
-  "version": "4.29.0",
+  "version": "4.30.0",
   "description": "Kitsu: zorrito kawaii de escritorio con cerebro local (Ollama)",
   "main": "src/main.js",
   "author": "Kitsu",
