@@ -72,6 +72,8 @@ module.exports = function createBrain(ctx) {
     if (t > 0) out.num_thread = t;
     const nc = parseInt(c.ollamaNumCtx, 10) || 0;
     if (nc > 0 && out.num_ctx) out.num_ctx = Math.min(out.num_ctx, nc);
+    // Contexto único para todo Kitsu: si cambia entre peticiones, Ollama recarga el modelo (bajón de varios segundos)
+    else if (c.ollamaCtx && out.num_ctx && !c.lowResource) out.num_ctx = +c.ollamaCtx;
     return out;
   }
   // preferencias configurables

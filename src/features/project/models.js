@@ -17,6 +17,7 @@ const CANDIDATES = [
   { name: 'qwen3-coder:30b', size: 19 * GB, role: 'Proyectos grandes', use: 'Para equipos potentes (MoE 30B)', tools: true },
   // GLM (Zhipu / Z.ai)
   { name: 'glm-4.7-flash', size: 19 * GB, role: 'Agente de código con herramientas y razonamiento', use: 'MoE 30B · contexto 198K · equipos potentes', tools: true },
+  { name: 'qwen3-vl:8b-instruct', size: 6.2 * GB, role: 'Todo en uno: chat, visión y herramientas', use: 'Modelo principal recomendado: ve imágenes, usa herramientas y responde al instante', tools: true, vision: true },
   { name: 'qwen2.5vl:7b', size: 6 * GB, role: 'Ver imágenes y capturas', use: 'Analizar imágenes en el chat', tools: false, vision: true },
   { name: 'qwen2.5vl:3b', size: 3.2 * GB, role: 'Ver imágenes (ligero)', use: 'Imágenes y capturas en PCs con poca memoria o poco disco', tools: false, vision: true }
 ];
@@ -52,7 +53,7 @@ async function show(name) {
 async function installed() {
   const j = await api('/api/tags');
   const list = [];
-  for (const m of j.models || []) {
+  for (const m of (j.models || []).filter((x) => !/^kitsu-/.test(x.name))) {   // variantes internas de contexto: no se muestran
     const s = await show(m.name);
     list.push({
       name: m.name, size: m.size || 0, params: (m.details && m.details.parameter_size) || '', quant: (m.details && m.details.quantization_level) || '',

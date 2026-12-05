@@ -8,16 +8,20 @@ const ACT = /\b(corrig\w*|arregl\w*|repar\w*|implement\w*|program\w*|refactoriz\
 const DOCQ = /\b(de que trata|que dice|resum\w*|analiz\w*|explic\w*|extra\w*|traduc\w*|compar\w*|revis\w* (el |este |la |esta )?(documento|pdf|archivo|informe|contrato|texto)|puntos clave|conclusion\w*|hallazgo\w*|lee\w*|que contiene|de que va|pregunta\w* sobre|segun (el|este|la) (documento|pdf|archivo|informe))\b/;
 const WEB = /\b(busca\w* (en )?(internet|la web|google|online)|en internet|en la web|noticia\w*|ultima\w* (version|noticia)|hoy|actual\w*|precio\w*|cotizacion|clima|tiempo en|quien gano|resultado\w* del|novedades de|documentacion oficial|que hay de nuevo|tendencia\w*|lanzamiento\w*|investiga\w*|con fuentes|cuanto (cuesta|vale)|que paso (con|en)|quien es (el|la) (actual|presidente|ceo|director)|este ano|esta semana)\b/;
 const CODEQ = /\b(codigo|funcion|clase|javascript|typescript|python|java|c#|c\+\+|rust|golang|sql|regex|api|algoritmo|electron|react|node|html|css|script|error|excepcion|stack ?trace)\b/;
-const PC = /\b((mi|mis|el|este|tu) (pc|computador|computadora|ordenador|equipo|portatil|laptop|windows)|discos?( duros?)?|espacio (libre|en disco|disponible|me queda|queda)|almacenamiento|particion\w*|unidad(es)? [a-z]:|\b[c-h]:|que hora|la hora|hora es|fecha (de hoy|actual)|que dia es|memoria ram|\bram\b|cpu|procesador|tarjeta (grafica|de video)|gpu|vram|bateria|procesos?|programas? (abiertos|instalados|que tengo)|apps? instaladas|tengo instalad\w*|instalad[oa]s? en mi|mis (archivos|carpetas|descargas|documentos|fotos|imagenes|videos|musica|juegos)|(en|de) (mi|el) (escritorio|descargas|documentos)|carpeta (de )?(descargas|documentos|escritorio|imagenes)|busca\w* (el |un |los |mis )?archivos?|encuentra\w* (el |un |los |mis )?archivos?|cuanto (ocupa|pesa)|que ocupa (mas )?espacio|libera\w* espacio|direccion ip|mi ip|\bwifi\b|uptime|encendido desde|abre (el |la |mi )?(carpeta|archivo|programa|app|aplicacion)|cierra (el |la )?(programa|app|aplicacion|proceso)|sistema operativo|version de windows|nombre de (mi|el) (pc|equipo)|(mi|la|tu) pantalla|captura (de )?pantalla|pantallazo|screenshot|que (ves|hay) en (mi|la) pantalla|(esta|una|la) (foto|imagen) (de|en) (mi|el) (escritorio|descargas|pc|carpeta)|mis (fotos|imagenes|capturas))\b/;
+const PC = /\b((mi|mis|el|este|tu) (pc|computador|computadora|ordenador|equipo|portatil|laptop|windows)|discos?( duros?)?|espacio (libre|en disco|disponible|me queda|queda)|almacenamiento|particion\w*|unidad(es)? [a-z]:|\b[c-h]:|que hora|la hora|hora es|fecha (de hoy|actual)|que dia es|memoria ram|\bram\b|cpu|procesador|tarjeta (grafica|de video)|gpu|vram|bateria|procesos?|programas? (abiertos|instalados|que tengo)|apps? instaladas|tengo instalad\w*|instalad[oa]s? en mi|mis (archivos|carpetas|descargas|documentos|fotos|imagenes|videos|musica|juegos)|(en|de) (mi|el) (escritorio|descargas|documentos)|carpeta (de )?(descargas|documentos|escritorio|imagenes)|busca\w* (el |un |los |mis )?archivos?|encuentra\w* (el |un |los |mis )?archivos?|cuanto (ocupa|pesa)|que ocupa (mas )?espacio|libera\w* espacio|direccion ip|mi ip|\bwifi\b|uptime|encendido desde|abre (el |la |mi )?(carpeta|archivo|programa|app|aplicacion)|cierra (el |la )?(programa|app|aplicacion|proceso)|sistema operativo|version de windows|nombre de (mi|el) (pc|equipo)|(mi|la|tu) pantalla|captura (de )?pantalla|pantallazo|screenshot|que (ves|hay) en (mi|la) pantalla|(esta|una|la) (foto|imagen) (de|en) (mi|el) (escritorio|descargas|pc|carpeta)|mis (fotos|imagenes|capturas)|optimiza\w* (mi |el |la |este )?(pc|equipo|computador\w*|windows|juego\w*|rendimiento|sistema)|rendimiento (de|del|en) (mi |el )?(pc|juego\w*|equipo)|\bfps\b|stuttering|tirones|se (me )?(traba|congela|cierra) (el|mi) (juego|pc)|(el|mi) juego (va|corre) (lento|mal)|no (abre|inicia|arranca) (el|mi) juego|directx|vcredist|visual c\+\+|runtime\w*|instala\w* (java|net|directx|xna|vulkan|drivers?|controladores)|actualiza\w* (mis |los )?(programas|drivers|controladores)|cache de (shaders|directx|nvidia))\b/;
 const DESIGN = /\b(disen\w*|logo\w*|logotipo|poster|afiche|flyer|volante|banner|landing|pagina web|sitio web|web de|interfaz|ui de|mockup|maqueta|tarjeta de (presentacion|visita|invitacion)|invitacion|infografia|plantilla|portada|icono\w*|svg|paleta de colores|menu de restaurante|presentacion visual|dashboard|curriculum visual|html|css)\b/;
 const CREATIVE = /\b(poema|poesia|cuento|historia corta|relato|guion|cancion|letra original|eslogan|slogan|frase\w* (para|de)|nombre\w* para|lluvia de ideas|ideas creativas|ideas para|chiste|discurso|brindis|carta (de amor|creativa)|creativ\w*|inventa\w*|imagina\w*|campana publicitaria|copy|caption|descripcion atractiva|storytelling|personaje)\b/;
 const REASON = /\b(por que|razona|demuestra|calcula|compara|ventajas y desventajas|pros y contras|decide|estrategia|plan de|diagnostic\w*|analiza a fondo|paso a paso)\b/;
 
+const LANG_WORDS = { ingles: 'Inglés', english: 'Inglés', espanol: 'Español', castellano: 'Español', spanish: 'Español', frances: 'Francés', aleman: 'Alemán', portugues: 'Portugués', italiano: 'Italiano', japones: 'Japonés', chino: 'Chino', coreano: 'Coreano', ruso: 'Ruso', arabe: 'Árabe', neerlandes: 'Neerlandés', holandes: 'Neerlandés', polaco: 'Polaco', turco: 'Turco', hindi: 'Hindi', catalan: 'Catalán' };
+function targetLang(t) { const m = /\b(?:a|al|en|into|to)\s+(ingles|english|espanol|castellano|spanish|frances|aleman|portugues|italiano|japones|chino|coreano|ruso|arabe|neerlandes|holandes|polaco|turco|hindi|catalan)\b/.exec(t) || /\b(ingles|english|espanol|castellano|frances|aleman|portugues|italiano|japones|chino|coreano|ruso|arabe|polaco|turco|hindi|catalan)\b/.exec(t); return m ? LANG_WORDS[m[1]] : 'Español'; }
 /** Clasifica la petición. ctx: { attachments:[{kind,image,text}], hasFolder, files:[rutas del proyecto] } */
 function classify(text, ctx = {}) {
   const t = norm(text);
   const att = ctx.attachments || [];
   const hasImg = att.some((a) => a.image);
+  const TRANS = /\b(traduc\w*|translate|pasa\w* (a|al) (ingles|espanol|frances|aleman|portugues|italiano|japones|chino|coreano|ruso)|en (ingles|espanol|frances|aleman|portugues|italiano|japones|chino|coreano|ruso) (por favor|porfa)?$)\b/;
+  if (att.length && TRANS.test(t)) return { route: 'translate', web: false, kind: 'translate', why: 'quieres el archivo traducido conservando su diseño', target: targetLang(t) };
   const hasDoc = att.some((a) => a.text);
   const mentionsFile = (ctx.files || []).some((f) => { const b = norm(f.split('/').pop()); return b.length > 3 && t.includes(b); });
   const wantsAct = ACT.test(t);
@@ -45,13 +49,14 @@ const PREF = {
   general: [/qwen3(?!-coder)/, /qwen2\.5(?!-coder)/, /gpt-oss/, /llama3/, /gemma/, /glm/, /mistral/],
   design: [/qwen3-coder/, /qwen2\.5-coder/, /gpt-oss/, /glm/, /qwen3(?!-coder)/, /qwen2\.5/, /deepseek-coder/, /llama3/],
   creative: [/qwen3(?!-coder)/, /gpt-oss/, /qwen2\.5(?!-coder)/, /glm/, /llama3/, /gemma/, /mistral/],
-  vision: [/qwen2\.5vl|qwen.*vl/, /gemma3/, /llama3\.2-vision/, /minicpm-v/, /llava/, /moondream/]
+  vision: [/qwen3-vl/, /qwen2\.5vl|qwen.*vl/, /gemma3/, /llama3\.2-vision/, /minicpm-v/, /llava/, /moondream/]
 };
 
 /**
  * Elige el modelo. installed: [{name,size,tools,vision,thinking}], fitOf(size)->{where}, bench (resultado guardado)
  */
-function chooseModel(cls, installed, { fitOf, bench, fallback } = {}) {
+function chooseModel(cls, installed, { fitOf, bench, fallback, preferred } = {}) {
+  installed = installed.filter((m) => !/^kitsu-/.test(m.name));   // variantes internas de contexto (OpenCode/Aider)
   const usable = installed.filter((m) => !m.embedding && (!fitOf || fitOf(m.size).where !== 'no'));
   const pool = usable.length ? usable : installed;
   if (!pool.length) return { model: '', reason: 'No hay modelos instalados' };
@@ -59,6 +64,9 @@ function chooseModel(cls, installed, { fitOf, bench, fallback } = {}) {
   const key = cls.route === 'pc' ? 'pc' : cls.route === 'agent' ? 'agent' : cls.route === 'vision' ? 'vision' : cls.kind;
   // Agente: si el banco de pruebas de este PC recomendó uno, manda ese.
   if (cls.route === 'agent' && bench && bench.recommended && pool.some((m) => m.name === bench.recommended)) return { model: bench.recommended, reason: 'el más rápido que resolvió la prueba en tu PC' };
+  // Modelo principal elegido para este PC (p. ej. qwen3-vl:8b: ve, usa herramientas y razona): un solo modelo cargado = sin recargas
+  const main = preferred && pool.find((m) => m.name === preferred || m.name === preferred + ':latest');
+  if (main && (cls.route !== 'vision' || main.vision) && (!['agent', 'pc'].includes(cls.route) || main.tools !== false)) return { model: main.name, reason: 'tu modelo principal (siempre cargado: respuesta inmediata)' };
   let cands = pool;
   if (cls.route === 'agent' || cls.route === 'pc') { const withTools = pool.filter((m) => m.tools); if (withTools.length) cands = withTools; }
   if (cls.route !== 'vision') { const nv = cands.filter((m) => !m.vision); if (nv.length) cands = nv; }
@@ -77,5 +85,5 @@ function reasonFor(key, m, fitOf) {
   return `mejor opción instalada para ${what}${where ? ' · ' + where : ''}`;
 }
 
-const LABEL = { agent: '🤖 Agente en tu proyecto', docs: '📄 Analizar documento', vision: '👁 Analizar imagen', chat: '💬 Responder', pc: '🖥️ Revisar tu PC', design: '🎨 Diseñar', creative: '✍️ Crear' };
-module.exports = { classify, chooseModel, LABEL };
+const LABEL = { translate: '🌍 Traducir archivo', agent: '🤖 Agente en tu proyecto', docs: '📄 Analizar documento', vision: '👁 Analizar imagen', chat: '💬 Responder', pc: '🖥️ Revisar tu PC', design: '🎨 Diseñar', creative: '✍️ Crear' };
+module.exports = { norm, targetLang, classify, chooseModel, LABEL };

@@ -1123,17 +1123,18 @@ async function pcAsk(text) {
   try {
     if (!(await ensureOllama())) { sendBar('bar:answer', 'Ollama no está encendido: no puedo consultar tu PC ahora.'); return; }
     let model = config.projModel || config.ollamaModel || 'qwen2.5:7b';
-    try { const inst = await require('./features/project/models').installed(); const pick = require('./features/project/router').chooseModel({ route: 'pc', kind: 'pc' }, inst, {}); if (pick.model && !config.projModel) model = pick.model; } catch (e) {}
+    try { const inst = await require('./features/project/models').installed(); const pick = require('./features/project/router').chooseModel({ route: 'pc', kind: 'pc' }, inst, { preferred: config.mainModel }); if (pick.model && !config.projModel) model = pick.model; } catch (e) {}
     const ws = createPcWorkspace({
       confirm: async (q) => (await dialog.showMessageBox({ type: 'question', buttons: ['No', 'Sí, adelante'], defaultId: 0, cancelId: 0, noLink: true, title: 'Kitsu — ' + (q.title || 'Confirmar'), message: q.title || 'Confirmar', detail: String(q.detail || '') + (q.reasons && q.reasons.length ? '\n\nVa a: ' + q.reasons.join('; ') : '') })).response === 1,
       openPath: (p) => shell.openPath(p), openExternal: (u) => shell.openExternal(u),
       vision: (imgs, q) => require('./features/project/vision').describe(imgs, q),
+      translateFile: (f, lang) => translate.translateFile(f, lang),
       web: config.projWeb !== false ? require('./features/project/web').createWeb({}) : null,
       beforeShot: async () => { shotHidden = BaseWindow.getAllWindows().filter((w) => w.isVisible() && !w.isDestroyed()); shotHidden.forEach((w) => w.setOpacity(0)); await new Promise((r) => setTimeout(r, 180)); },
       afterShot: async () => { (shotHidden || []).forEach((w) => { try { w.setOpacity(1); } catch (e) {} }); shotHidden = null; },
       python: (config.whisperPython && fs.existsSync(config.whisperPython)) ? config.whisperPython : path.join(require('os').homedir(), 'kitsu-tools', 'wvenv', 'Scripts', 'python.exe')
     });
-    const rep = await agentMod.runTask({ ws, task: text, model, numCtx: 8192, keepAlive: config.lowResource ? 0 : '5m', maxSteps: 12, isGaming: () => false });
+    const rep = await agentMod.runTask({ ws, task: text, model, numCtx: +config.ollamaCtx || 8192, keepAlive: config.lowResource ? 0 : (config.ollamaKeepAlive || '30m'), maxSteps: /optimiz|arregl|solucion|haz que|hasta que|repara|no (abre|inicia|funciona)|lento|fps|instala|actualiza/i.test(text) ? 40 : 12, isGaming: () => false });
     const ans = rep.summary || 'No pude completar la consulta.';
     if (!dockOpen()) showDock();
     sendBar('bar:answer', ans); sendFox('fox:say', ans.replace(/[#*|`>-]/g, ' ').replace(/\s+/g, ' ').slice(0, 78) + (ans.length > 78 ? '…' : '')); speakText(ans.replace(/\|[^\n]*\|/g, '').replace(/[#*`>]/g, ''));
@@ -1318,11 +1319,13 @@ const project = require('./features/project')({
   pickFolder: async () => { const r = await dialog.showOpenDialog(pjWin && !pjWin.isDestroyed() ? pjWin : undefined, { title: 'Elige la carpeta del proyecto', properties: ['openDirectory'] }); return r.canceled ? '' : r.filePaths[0]; },
   pickFiles: async () => { const r = await dialog.showOpenDialog(pjWin && !pjWin.isDestroyed() ? pjWin : undefined, { title: 'Adjuntar archivos', properties: ['openFile', 'multiSelections'] }); return r.canceled ? [] : r.filePaths; },
   openPath: (p) => shell.openPath(p),
+  showItem: (p) => shell.showItemInFolder(p),
   openExternal: (u) => shell.openExternal(u),
   beforeShot: async () => { shotHidden = BaseWindow.getAllWindows().filter((w) => !w.isDestroyed() && w.isVisible()); shotHidden.forEach((w) => w.setOpacity(0)); await new Promise((r) => setTimeout(r, 180)); },
   afterShot: async () => { (shotHidden || []).forEach((w) => { try { w.setOpacity(1); } catch (e) {} }); shotHidden = null; },
   saveFile: async (name) => { const r = await dialog.showSaveDialog(pjWin && !pjWin.isDestroyed() ? pjWin : undefined, { title: 'Guardar diseño', defaultPath: path.join(app.getPath('documents'), name), filters: [{ name: 'Página HTML', extensions: ['html'] }] }); return r.canceled ? '' : r.filePath; },
   notify, say: (t) => sendFox('fox:say', t),
+  translateFile: (f, lang, o) => translate.translateFile(f, lang, o),
   pythonExe: () => (config.whisperPython && fs.existsSync(config.whisperPython)) ? config.whisperPython : path.join(require('os').homedir(), 'kitsu-tools', 'wvenv', 'Scripts', 'python.exe')
 });
 // ================= Asistente de instalación (componentes, discos y requisitos) =================
@@ -1543,6 +1546,30 @@ async function ollamaUp(ms) {
   try { const r = await fetch(OLLAMA_URL + '/api/tags', { signal: AbortSignal.timeout(ms || 1500) }); return r.ok; } catch (e) { return false; }
 }
 let ollamaSpawnedByKitsu = false;
+// ================= Ajuste de Ollama para este PC (sin bajones ni recargas) =================
+let tuning = false;
+async function tuneOllama() {
+  if (tuning || config.lowResource || config.ollamaTuneOff) return; tuning = true;
+  try {
+    const T = require('./features/ollama-tune');
+    if (!(await ollamaUp())) await ensureOllama();
+    const inst = await require('./features/project/models').installed().catch(() => []);
+    const names = inst.map((m) => m.name);
+    let main = config.mainModel && names.includes(config.mainModel) ? config.mainModel : T.pickMain(names);
+    if (main) { config.mainModel = main; config.ollamaModel = main; config.thinkModel = T.pickThink(names, main) || ''; }
+    const info = await require('./features/project/hw').probe().catch(() => null);
+    const mm = inst.find((m) => m.name === main);
+    const pr = T.profile({ vram: info ? info.vram : 0, ram: require('os').totalmem() }, mm ? mm.size : 6.1 * 1024 ** 3);
+    config.ollamaCtx = pr.ctx; config.ollamaKeepAlive = pr.keepAlive; config.ollamaTuneWhy = pr.why; saveConfig();
+    process.env.KITSU_NUM_CTX = String(pr.ctx); process.env.KITSU_KEEP_ALIVE = pr.keepAlive; if (main) process.env.KITSU_MAIN_MODEL = main;
+    const changed = await T.applyEnv(pr.env);
+    if (changed) { await T.restartOllama(ollamaExe()); for (let i = 0; i < 15 && !(await ollamaUp()); i++) await new Promise((r) => setTimeout(r, 1000)); }
+    // Precarga: la primera respuesta ya no espera a que el modelo suba a la GPU
+    if (main && !gamingActive) fetch(OLLAMA_URL + '/api/generate', { method: 'POST', body: JSON.stringify({ model: main, keep_alive: pr.keepAlive, options: { num_ctx: pr.ctx } }) }).catch(() => {});
+    try { console.log('[Kitsu] Ollama ajustado:', main, pr.ctx, pr.env); } catch (e) {}
+  } catch (e) {} finally { tuning = false; }
+}
+
 async function ensureOllama() {
   if (await ollamaUp()) { resolveOllamaModel(); return true; }
   const exe = ollamaExe();
@@ -1711,6 +1738,8 @@ function enterGaming() {
 function exitGaming() {
   if (!gamingActive) return;
   gamingActive = false;
+  // al salir del juego, vuelve a cargar el modelo principal para que responda al instante
+  setTimeout(() => { if (!gamingActive && config.mainModel && !config.lowResource) fetch(OLLAMA_URL + '/api/generate', { method: 'POST', body: JSON.stringify({ model: config.mainModel, keep_alive: config.ollamaKeepAlive || '30m', options: { num_ctx: +config.ollamaCtx || 8192 } }) }).catch(() => {}); }, 8000);
   if (config.wake) voice.start();
   if (config.musicReact) audioOut.start();
   if (config.noiseReact) audioMic.start();
@@ -2021,6 +2050,8 @@ app.whenReady().then(() => {
   setTimeout(() => { ensureOllama(); }, 1500);   // enciende Ollama y detecta el modelo instalado
   setTimeout(() => { try { if (setup.shouldOpen()) openSetup(); } catch (e) {} }, 2500);   // tras instalar o actualizar: asistente
   if (config.brain) setTimeout(() => brain.warm(), 3500);
+  if (config.ollamaCtx) { process.env.KITSU_NUM_CTX = String(config.ollamaCtx); process.env.KITSU_KEEP_ALIVE = config.ollamaKeepAlive || '30m'; if (config.mainModel) process.env.KITSU_MAIN_MODEL = config.mainModel; }
+  setTimeout(() => tuneOllama(), 6000);
   if (config.wake) voice.start();
   startAudioSources();
   if (config.gaming) game.start();

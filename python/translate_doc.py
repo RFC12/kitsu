@@ -49,10 +49,10 @@ SYS = ('You are a professional document translator. Translate every item into {t
 
 def _chat(user, schema=None, n_chars=400):
     body = {
-        'model': MODEL, 'stream': False, 'keep_alive': '3m', 'think': False,
+        'model': MODEL, 'stream': False, 'keep_alive': os.environ.get('KITSU_KEEP_ALIVE', '3m'), 'think': False,
         'messages': [{'role': 'system', 'content': SYS.format(target=TARGET)},
                      {'role': 'user', 'content': user}],
-        'options': {'temperature': 0.1, 'num_ctx': 4096, 'num_predict': int(n_chars * 1.3) + 300},
+        'options': {'temperature': 0.1, 'num_ctx': int(os.environ.get('KITSU_NUM_CTX') or 4096), 'num_predict': int(n_chars * 1.3) + 300},
     }
     if schema is not None:
         body['format'] = schema
@@ -159,6 +159,8 @@ def translate_all(texts, label='Traduciendo'):
 
 
 def unload_model():
+    if os.environ.get('KITSU_KEEP_LOADED') == '1':
+        return   # es el modelo principal de Kitsu: se queda cargado para responder al instante
     try: _post('/api/generate', {'model': MODEL, 'keep_alive': 0}, timeout=15)
     except Exception: pass
 
@@ -318,6 +320,50 @@ def ocr_lines(png_bytes):
     return asyncio.run(run())
 
 
+def vlm_lines(png_bytes, w, h):
+    """OCR con el modelo de visión (qwen3-vl, qwen2.5vl…): devuelve [(x0, y0, x1, y1, texto)] en píxeles.
+    Respaldo cuando Windows no tiene el idioma de OCR (japonés, coreano, ruso…) o no encuentra texto."""
+    import base64
+    vm = os.environ.get('KITSU_VISION_MODEL') or MODEL
+    schema = {'type': 'object', 'properties': {'lines': {'type': 'array', 'items': {'type': 'object', 'properties': {
+        'text': {'type': 'string'}, 'bbox_2d': {'type': 'array', 'items': {'type': 'number'}, 'minItems': 4, 'maxItems': 4}}, 'required': ['text', 'bbox_2d']}}}, 'required': ['lines']}
+    body = {'model': vm, 'stream': False, 'keep_alive': os.environ.get('KITSU_KEEP_ALIVE', '5m'), 'think': False, 'format': schema,
+            'messages': [{'role': 'user', 'images': [base64.b64encode(png_bytes).decode()],
+                          'content': 'Read ALL text lines in this image, exactly as written (do not translate). For each line give its text and bbox_2d = [x1, y1, x2, y2] in coordinates normalized 0-1000 relative to the image width and height. JSON only.'}],
+            'options': {'temperature': 0, 'num_ctx': int(os.environ.get('KITSU_NUM_CTX') or 8192), 'num_predict': 4096}}
+    j = _post('/api/chat', body, timeout=600)
+    if j.get('error'):
+        raise RuntimeError(str(j['error']))
+    data = json.loads((j.get('message') or {}).get('content') or '{}')
+    res = []
+    for ln in data.get('lines', []):
+        t = str(ln.get('text', '')).strip(); b = ln.get('bbox_2d') or []
+        if not t or len(b) != 4:
+            continue
+        x0, y0, x1, y1 = [float(v) for v in b]
+        if max(x0, y0, x1, y1) <= 1000:   # normalizado 0-1000 → píxeles
+            x0, x1 = x0 * w / 1000.0, x1 * w / 1000.0; y0, y1 = y0 * h / 1000.0, y1 * h / 1000.0
+        if x1 > x0 and y1 > y0:
+            res.append((x0, y0, x1, y1, t))
+    return res
+
+
+def read_lines(png_bytes, w, h):
+    """Windows OCR primero (rápido y exacto); si falla o no ve nada, el modelo de visión."""
+    try:
+        lines = ocr_lines(png_bytes)
+        if lines:
+            return lines
+        out('INFO', 'El OCR de Windows no vio texto; lo leo con el modelo de visión...')
+    except Exception as e:
+        out('INFO', 'OCR de Windows no disponible (%s); lo leo con el modelo de visión...' % str(e)[:60])
+    try:
+        return vlm_lines(png_bytes, w, h)
+    except Exception as e:
+        out('INFO', 'El modelo de visión no pudo leerla: %s' % str(e)[:80])
+        return []
+
+
 def group_lines(lines):
     """Une lineas consecutivas del mismo parrafo. Devuelve [{'lines': [...], 'text': str}]."""
     lines = sorted(lines, key=lambda l: (l[1], l[0]))
@@ -460,7 +506,7 @@ def do_image(src, dst):
     work = img.convert('RGB')
     buf = io.BytesIO(); work.save(buf, 'PNG')
     out('INFO', 'Leyendo el texto de la imagen (OCR)...')
-    blocks = group_lines(ocr_lines(buf.getvalue()))
+    blocks = group_lines(read_lines(buf.getvalue(), work.width, work.height))
     if not blocks:
         raise RuntimeError('No encontre texto legible en la imagen')
     out('INFO', '%d bloques de texto' % len(blocks))
@@ -531,7 +577,7 @@ def do_pdf(src, dst):
                 import numpy as np
                 pil = Image.frombytes('RGB', (pix.width, pix.height), pix.samples)
                 arr = np.array(pil)
-                for b in group_lines(ocr_lines(pix.tobytes('png'))):
+                for b in group_lines(read_lines(pix.tobytes('png'), pix.width, pix.height)):
                     cols = [_colors(arr, l[:4]) for l in b['lines']]
                     x0, y0, x1, y1 = [v / zoom for v in b['box']]
                     hs = sorted((l[3] - l[1]) / zoom for l in b['lines'])

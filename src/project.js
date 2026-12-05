@@ -152,11 +152,13 @@ function msgHtml(m) {
   if (m.role === 'user') {
     return `<div class="msg user"><div class="av">🙂</div><div class="bubble"><div class="who">Tú ${m.mode === 'chat' ? '<span class="chip">💬 chat</span>' : '<span class="chip">🤖 agente</span>'}</div><div class="text">${esc(m.content)}</div>${(m.attachments || []).length ? '<div class="atts">' + m.attachments.map((a) => `<span class="chip ${a.error ? 'bad' : ''}">📎 ${esc(a.name)}</span>`).join('') + '</div>' : ''}</div></div>`;
   }
-  const head = `<div class="who"><b>Kitsu</b>${m.route ? `<span class="chip" title="${esc(m.route.why + ' · ' + m.route.modelWhy)}">🧭 ${esc(m.route.label)}</span>` : ''}<span class="chip fox">${esc(m.report ? 'Kitsu Agente' : 'Kitsu Chat')} · ${esc(m.model || '')} · local</span>${m.stats ? `<span class="chip">${(m.stats.tps || 0).toFixed(1)} tok/s · ${fmtMs(m.stats.ms || 0)}</span>` : ''}${m.stats && m.stats.sources && m.stats.sources.length ? `<span class="chip">📚 ${esc(m.stats.sources.slice(0, 3).join(', '))}</span>` : ''}</div>`;
+  const head = `<div class="who"><b>Kitsu</b>${m.route ? `<span class="chip" title="${esc(m.route.why + ' · ' + m.route.modelWhy)}">🧭 ${esc(m.route.label)}</span>` : ''}<span class="chip fox">${esc(m.engine ? m.engine.name : m.report ? 'Kitsu Agente' : 'Kitsu Chat')} · ${esc(m.model || '')} · local</span>${m.stats ? `<span class="chip">${(m.stats.tps || 0).toFixed(1)} tok/s · ${fmtMs(m.stats.ms || 0)}</span>` : ''}${m.stats && m.stats.sources && m.stats.sources.length ? `<span class="chip">📚 ${esc(m.stats.sources.slice(0, 3).join(', '))}</span>` : ''}</div>`;
   const think = m.thinking ? `<details><summary>Razonamiento</summary><div class="thinkbox">${esc(m.thinking)}</div></details>` : '';
   const dz = m.report ? '' : designHtml(m.content);
   const pcSteps = m.pc && m.pc.steps && m.pc.steps.length ? `<details class="pcsteps"><summary>🖥️ Lo que revisé en tu PC (${m.pc.steps.length} ${m.pc.steps.length === 1 ? 'paso' : 'pasos'})</summary><div class="list">${m.pc.steps.map((st) => `<div class="li"><span>${ICON[st.name] || '•'}</span><span class="t">${esc(NAME[st.name] || st.name)} <span class="muted sm">${esc(argLine(st.name, st.args))}</span></span><span class="${st.ok === false ? 'badc' : 'okc'}">${st.ok === false ? '✖' : '✔'}</span></div>`).join('')}</div></details>` : '';
-  const body = m.report ? reportHtml(m) : pcSteps ? `<div class="md">${md(m.content)}</div>` + pcSteps : dz ? dz + `<div class="md">${md(String(m.content).replace(/```(?:html|svg)\s*\n[\s\S]*?```/i, ''))}</div><details><summary>Ver el código del diseño</summary><div class="md">${md((/```(?:html|svg)\s*\n[\s\S]*?```/i.exec(m.content) || [''])[0])}</div></details>` : `<div class="md">${md(m.content)}</div>`;
+  const engBox = m.engine ? `<div class="engbox">${m.engine.diff ? `<details><summary>± Ver los cambios (diff)</summary><div class="md">${md('```diff\n' + m.engine.diff + '\n```')}</div></details>` : ''}<details><summary>▶ Salida completa de ${esc(m.engine.name)} · código ${esc(m.engine.code)}</summary><div class="englog"><span class="cmd">$ ${esc(m.engine.cmd || '')}</span>\n${esc(m.engine.log || '')}</div></details></div>` : '';
+  const filesBox = (m.files || []).length ? `<div class="tfiles">${m.files.map((f) => `<div class="tfile">${f.image ? `<img src="${esc(f.image)}" alt="">` : `<div class="ticon">📄</div>`}<div class="tmeta"><b>${esc(f.name)}</b><span class="muted sm">traducido de ${esc(f.from)}</span><div class="row"><button class="primary" data-lopen="${esc(f.path)}">Abrir</button><button class="ghost" data-lreveal="${esc(f.path)}">Mostrar en la carpeta</button></div></div></div>`).join('')}</div>` : '';
+  const body = filesBox ? `<div class="md">${md(m.content)}</div>` + filesBox : m.engine ? `<div class="md">${md(m.content)}</div>` + engBox : m.report ? reportHtml(m) : pcSteps ? `<div class="md">${md(m.content)}</div>` + pcSteps : dz ? dz + `<div class="md">${md(String(m.content).replace(/```(?:html|svg)\s*\n[\s\S]*?```/i, ''))}</div><details><summary>Ver el código del diseño</summary><div class="md">${md((/```(?:html|svg)\s*\n[\s\S]*?```/i.exec(m.content) || [''])[0])}</div></details>` : `<div class="md">${md(m.content)}</div>`;
   return `<div class="msg assistant"><div class="av">🦊</div><div class="bubble">${head}${think}${body}</div></div>`;
 }
 function reportHtml(m) {
@@ -220,6 +222,8 @@ function onEvent(ev) {
     case 'cmd-end': if (!ev.quiet) termWrite(`[salida ${ev.exitCode == null ? (ev.cancelled ? 'detenido' : ev.timedOut ? 'tiempo agotado' : '—') : ev.exitCode} · ${fmtMs(ev.ms)}]\n`, ev.exitCode === 0 ? 'code0' : 'codeX'); break;
     case 'web': act(`<div class="ic">🌐</div><div class="hd"><b>${ev.what === 'search' ? 'Búsqueda web' : 'Página web'}</b><span class="muted sm">${ev.what === 'search' ? ev.count + ' resultados' : 'HTTP ' + ev.status}</span></div><div class="arg">${esc(ev.query || ev.url)}</div>`, 'ok'); break;
     case 'stats': liveState(`${(ev.tps || 0).toFixed(1)} tok/s`); break;
+    case 'engine-start': liveState(ev.name + ' trabajando…'); curStep = act(`<div class="ic">⚙</div><div class="hd"><b>${esc(ev.name)}</b><span class="muted sm">${esc(ev.model)} · local</span></div><div class="englog" id="engLive"></div>`, 'run'); break;
+    case 'engine-line': { const lg = $('#engLive'); if (lg) { const d = document.createElement('div'); if (ev.kind === 'cmd') d.className = 'cmd'; d.textContent = (ev.kind === 'cmd' ? '$ ' : '') + ev.text; lg.appendChild(d); while (lg.childNodes.length > 400) lg.firstChild.remove(); lg.scrollTop = 1e9; } const lt = $('#liveText'); if (lt && ev.kind === 'out') lt.textContent = ev.text.slice(0, 300); break; }
     case 'note': act(`<div class="ic">ℹ</div><div class="note">${esc(ev.text)}</div>`); break;
     case 'paused': act(`<div class="ic">🎮</div><div class="note">En pausa: estás jugando. <button class="ghost sm" id="ignGame">Continuar igualmente</button></div>`); liveState('en pausa (gaming)'); break;
     case 'resumed': act(`<div class="ic">▶</div><div class="hd"><b>Continúo</b></div>`); break;
@@ -273,7 +277,7 @@ function uiConfirm(title, detail, icon = '⚠️') {
 }
 
 // ---------------- Composer ----------------
-function setMode(m) { S.mode = m; $$('#modeSeg button').forEach((b) => b.classList.toggle('on', b.dataset.mode === m)); $('#revWrap').style.display = m !== 'chat' ? '' : 'none'; $('#webChk') && ($('#webWrap').style.display = m !== 'agent' ? '' : 'none'); $('#input').placeholder = m === 'auto' ? 'Pide lo que quieras: Kitsu decide si analizar tu documento, buscar en internet, responder o trabajar en tu proyecto, y elige el mejor modelo…' : m === 'agent' ? 'Pide una tarea sobre tu proyecto: «Encuentra por qué falla esta prueba, corrige el problema y enséñame cómo verificaste el arreglo»…' : 'Escribe, pega texto, adjunta documentos o imágenes… (Kitsu Chat, 100 % local)'; updatePill(); }
+function setMode(m) { S.mode = m; $$('#modeSeg button').forEach((b) => b.classList.toggle('on', b.dataset.mode === m)); $('#revWrap').style.display = m !== 'chat' && ($('#engineSel').value || 'kitsu') === 'kitsu' ? '' : 'none'; $('#engWrap').style.display = m !== 'chat' ? '' : 'none'; $('#webChk') && ($('#webWrap').style.display = m !== 'agent' ? '' : 'none'); $('#input').placeholder = m === 'auto' ? 'Pide lo que quieras: Kitsu decide si analizar tu documento, buscar en internet, responder o trabajar en tu proyecto, y elige el mejor modelo…' : m === 'agent' ? 'Pide una tarea sobre tu proyecto: «Encuentra por qué falla esta prueba, corrige el problema y enséñame cómo verificaste el arreglo»…' : 'Escribe, pega texto, adjunta documentos o imágenes… (Kitsu Chat, 100 % local)'; updatePill(); }
 $$('#modeSeg button').forEach((b) => b.addEventListener('click', () => setMode(b.dataset.mode)));
 (function addWebToggle() { const l = document.createElement('label'); l.className = 'toggle'; l.id = 'webWrap'; l.title = 'Buscar en internet y usar las páginas como fuentes (la IA sigue siendo local)'; l.innerHTML = '<input type="checkbox" id="webChk"><span>🌐 Web</span>'; $('#thinkChk').parentElement.after(l); l.style.display = 'none'; })();
 function renderAttach() { $('#attachRow').innerHTML = S.attachments.map((f, i) => `<span class="att">📎 ${esc(f.split(/[\\/]/).pop())}<button data-i="${i}">✕</button></span>`).join(''); }
@@ -299,7 +303,7 @@ async function sendMsg() {
   S.thread.messages.push({ role: 'user', content: text, mode: S.mode, attachments: atts.map((a) => ({ name: a.split(/[\\/]/).pop() })) });
   renderFeed();
   try {
-    const r = await call('send', { projectId: S.pid, threadId: S.tid, text, mode: S.mode, attachments: atts, model: $('#modelSel').value || 'auto', reviewer: S.mode !== 'chat' ? ($('#reviewSel').value || '') : undefined, think: $('#thinkChk').checked, web: $('#webChk').checked ? true : undefined });
+    const r = await call('send', { projectId: S.pid, threadId: S.tid, text, mode: S.mode, attachments: atts, model: $('#modelSel').value || 'auto', reviewer: S.mode !== 'chat' ? ($('#reviewSel').value || '') : undefined, think: $('#thinkChk').checked, web: $('#webChk').checked ? true : undefined, engine: $('#engineSel').value || 'kitsu' });
     S.tid = r.threadId; renderThreads();
   } catch (e) { toast(e.message, true); S.thread.messages.pop(); renderFeed(); input.value = text; }
 }
@@ -333,7 +337,7 @@ $('#feed').addEventListener('click', (e) => {
 });
 
 // ---------------- Pestañas ----------------
-function switchTab(t) { $$('#mainTabs .tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === t)); $$('.pane').forEach((p) => p.classList.toggle('active', p.id === 'pane-' + t)); if (t === 'models') loadModels(true); if (t === 'github') loadGithub(); if (t === 'settings') loadSettingsPane(); }
+function switchTab(t) { $$('#mainTabs .tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === t)); $$('.pane').forEach((p) => p.classList.toggle('active', p.id === 'pane-' + t)); if (t === 'models') { loadModels(true); loadEngines(); } if (t === 'github') loadGithub(); if (t === 'settings') loadSettingsPane(); }
 $$('#mainTabs .tab').forEach((b) => b.addEventListener('click', () => switchTab(b.dataset.tab)));
 $$('#insTabs .tab').forEach((b) => b.addEventListener('click', () => { $$('#insTabs .tab').forEach((x) => x.classList.toggle('active', x === b)); $$('.ins').forEach((p) => p.classList.toggle('active', p.id === 'ins-' + b.dataset.ins)); }));
 $$('.wbtn').forEach((b) => b.addEventListener('click', () => K.send(b.dataset.w === 'close' ? 'pj:close' : b.dataset.w === 'min' ? 'pj:minimize' : 'pj:maximize')));
@@ -563,6 +567,27 @@ document.addEventListener('click', (e) => {
   if (!inside && $('#themePop')) $('#themePop').hidden = true;
 });
 
+// ---------------- Motores de agente (Kitsu · OpenCode · Aider · Cline) ----------------
+let ENG = null;
+async function loadEngines() {
+  try { ENG = await call('engines'); } catch (e) { return; }
+  const curE = S.settings.projEngine || 'kitsu';
+  $('#engineSel').innerHTML = Object.values(ENG).filter((x) => x.id !== 'cline').map((x) => `<option value="${x.id}" ${x.installed ? '' : 'disabled'}>${esc(x.icon)} ${esc(x.name)}${x.installed ? '' : ' (no instalado)'}</option>`).join('');
+  $('#engineSel').value = ENG[curE] && ENG[curE].installed && curE !== 'cline' ? curE : 'kitsu';
+  $('#engGrid').innerHTML = Object.values(ENG).map((x) => `<div class="eng ${x.id === $('#engineSel').value ? 'on' : ''}"><div class="eh"><span class="ei">${esc(x.icon)}</span><b>${esc(x.name)}</b><span class="chip">${esc(x.kind)}</span><div class="grow"></div>${x.installed ? '<span class="chip ok">✔ listo</span>' : '<span class="chip warn">no instalado</span>'}</div><p>${esc(x.desc)}</p>
+    <div class="er">${x.installed ? (x.id !== 'cline' ? `<button class="${x.id === $('#engineSel').value ? 'ghost' : 'primary'}" data-euse="${x.id}">${x.id === $('#engineSel').value ? '● En uso en 🤖 Agente' : 'Usar en 🤖 Agente'}</button>` : '') + (x.id !== 'kitsu' ? `<button class="ghost" data-eopen="${x.id}">${x.id === 'cline' ? 'Abrir en VS Code' : 'Abrir en terminal'}</button>` : '') : `<button class="primary" data-einst="${x.id}" ${x.needs ? 'disabled title="Necesita ' + esc(x.needs) + '"' : ''}>Instalar${x.size ? ' · ~' + Math.round(x.size * 1000) + ' MB' : ''}</button>${x.needs ? `<span class="muted sm">Necesita ${esc(x.needs)}</span>` : ''}`}${x.site ? `<button class="ghost" data-eweb="${esc(x.site)}">Web</button>` : ''}</div></div>`).join('');
+  setMode(S.mode);
+}
+$('#engineSel').addEventListener('change', async () => { S.settings = await call('setSettings', { projEngine: $('#engineSel').value }); setMode(S.mode); loadEngines(); });
+document.addEventListener('click', async (e) => {
+  const lf = e.target.closest('[data-lopen],[data-lreveal]'); if (lf) { call('openLocal', { file: lf.dataset.lopen || lf.dataset.lreveal, reveal: !!lf.dataset.lreveal }).catch((er) => toast(er.message, true)); return; }
+  const b = e.target.closest('[data-euse],[data-eopen],[data-einst],[data-eweb]'); if (!b) return;
+  if (b.dataset.euse) { S.settings = await call('setSettings', { projEngine: b.dataset.euse }); toast('Motor del modo Agente: ' + ENG[b.dataset.euse].name); loadEngines(); }
+  if (b.dataset.eweb) call('openExternal', { url: b.dataset.eweb });
+  if (b.dataset.eopen) { try { const r = await call('engineOpen', { id: b.dataset.eopen, projectId: S.pid, model: $('#modelSel').value }); toast(r.hint || 'Abierto en una ventana nueva'); } catch (er) { toast(er.message, true); } }
+  if (b.dataset.einst) { const ok = await call('engineInstall', { id: b.dataset.einst }).catch((er) => { toast(er.message, true); return false; }); if (ok) { toast('Instalando… Kitsu lo detecta solo al terminar.'); let n = 0; const iv = setInterval(async () => { n++; await loadEngines(); if ((ENG[b.dataset.einst] && ENG[b.dataset.einst].installed) || n > 60) { clearInterval(iv); if (ENG[b.dataset.einst].installed) toast('✔ ' + ENG[b.dataset.einst].name + ' instalado'); } }, 10000); } }
+});
+
 (async function init() {
   let st;
   try { st = await call('init'); } catch (e) { toast(e.message, true); return; }
@@ -574,6 +599,7 @@ document.addEventListener('click', (e) => {
   const pick = S.projects.find((p) => p.id === last) || S.projects[0];
   if (pick) await selectProject(pick.id); else { renderProjects(); renderFeed(); }
   loadModels().catch(() => {});
+  loadEngines().catch(() => {});
   loadHw().catch(() => {});
   if (st.running) { setRunning(true, { mode: 'agent', model: '…' }); }
   K.send('pj:ready');

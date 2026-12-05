@@ -195,7 +195,7 @@ async function runTask(opts) {
   const budget = Math.floor((opts.numCtx || 8192) * 0.72);
   const thinkVal = () => {
     if (/gpt-oss/i.test(model)) return opts.think ? 'medium' : 'low';
-    if (opts.thinkCapable === false) return undefined;
+    if (opts.thinkCapable === false || (opts.think && /-instruct/i.test(model))) return opts.think ? undefined : false;   // las variantes instruct no razonan
     return !!opts.think;
   };
 

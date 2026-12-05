@@ -54,7 +54,7 @@ module.exports = function createTranslate(ctx) {
     if (proc || !queue.length) return;
     if (!ready()) {
       const j = queue.shift();
-      ctx.send('tl:job', { id: j.id, state: 'error', msg: 'Falta instalar el motor. Ejecuta INSTALAR-TRANSCRIPCION.bat una vez.' });
+      ctx.send('tl:job', { id: j.id, state: 'error', msg: 'Falta instalar el motor. Ejecuta INSTALAR-TRANSCRIPCION.bat una vez.' }); if (j.onError) j.onError('Falta el motor de traducción: instálalo en Kitsu → Asistente de instalación → «Motor de transcripción y traductor».');
       return pump();
     }
     current = queue.shift();
@@ -66,7 +66,8 @@ module.exports = function createTranslate(ctx) {
     if (job.cancelled) { current = null; return pump(); }
     const model = ctx.getConfig().ollamaModel || 'qwen2.5:7b';
     let buf = '', err = '', finished = false;
-    proc = spawn(pyExe(), ['-W', 'ignore', script(), job.file, langOf(job.lang)[0], job.out, model], { windowsHide: true });
+    const vm = ctx.getConfig().visionModel || (/vl|vision|gemma3|llava/i.test(model) ? model : '');
+    proc = spawn(pyExe(), ['-W', 'ignore', script(), job.file, langOf(job.lang)[0], job.out, model], { windowsHide: true, env: { ...process.env, PYTHONIOENCODING: 'utf-8', ...(vm ? { KITSU_VISION_MODEL: vm } : {}), ...(model === ctx.getConfig().mainModel ? { KITSU_KEEP_LOADED: '1', KITSU_KEEP_ALIVE: '30m' } : {}) } });
     proc.stdout.setEncoding('utf8');
     proc.stdout.on('data', (d) => {
       buf += d; let i;
@@ -75,7 +76,8 @@ module.exports = function createTranslate(ctx) {
         if (line.startsWith('PROG:')) { try { const p = JSON.parse(line.slice(5)); ctx.send('tl:job', { id: job.id, state: 'running', pct: p.total ? Math.round(p.done / p.total * 100) : 5, msg: 'Traduciendo ' + p.done + ' / ' + p.total + ' bloques' }); } catch (e) {} }
         else if (line.startsWith('INFO:')) ctx.send('tl:job', { id: job.id, state: 'running', msg: line.slice(5) });
         else if (line.startsWith('DONE:')) { finished = true; let image = ''; if (job.image) { try { image = 'data:image/' + (path.extname(job.out).slice(1).replace('jpg', 'jpeg') || 'png') + ';base64,' + fs.readFileSync(job.out).toString('base64'); } catch (e) {} } ctx.send('tl:job', { id: job.id, state: 'done', pct: 100, out: job.out, image, msg: 'Listo: ' + path.basename(job.out) }); if (job.onDone) { try { job.onDone(job.out); } catch (e) {} } }
-        else if (line.startsWith('ERR:')) { finished = true; ctx.send('tl:job', { id: job.id, state: 'error', msg: line.slice(4) }); }
+        else if (line.startsWith('ERR:')) { finished = true; ctx.send('tl:job', { id: job.id, state: 'error', msg: line.slice(4) }); if (job.onError) job.onError(line.slice(4)); }
+        if (job.onProgress && /^(PROG|INFO):/.test(line)) { try { job.onProgress(line); } catch (e) {} }
       }
     });
     proc.stderr.on('data', (d) => { err += d; });
@@ -85,6 +87,7 @@ module.exports = function createTranslate(ctx) {
       if (job.temp) { try { fs.unlinkSync(job.file); } catch (e) {} }
       if (!finished) {
         const miss = /No module named '?([\w.]+)/.exec(err);
+        if (job.onError) job.onError(job.cancelled ? 'Cancelado' : (miss ? 'Falta el componente ' + miss[1] : 'El traductor se detuvo. ' + err.trim().split('\n').pop().slice(0, 160)));
         ctx.send('tl:job', { id: job.id, state: job.cancelled ? 'cancelled' : 'error', msg: job.cancelled ? 'Cancelado' : (miss ? ('Falta el componente "' + miss[1] + '". Ejecuta INSTALAR-TRANSCRIPCION.bat para instalarlo.') : ('El traductor se detuvo. ' + err.trim().split('\n').pop().slice(0, 160))) });
       }
       pump();
@@ -144,5 +147,17 @@ module.exports = function createTranslate(ctx) {
     } catch (e) { ctx.send('tl:text', { error: 'No pude traducir el texto: ' + String(e.message || e).slice(0, 140) }); }
   }
 
-  return { add, addImage, text, cancel, cancelAll, ready, langs: () => Object.keys(LANGS), busy: () => !!proc || queue.length > 0, EXT_OK };
+  /** Traduce un archivo y espera el resultado: resuelve con la ruta del archivo traducido. */
+  function translateFile(file, langName, { outDir, onProgress } = {}) {
+    return new Promise((resolve, reject) => {
+      if (!ready()) return reject(new Error('Falta el motor de traducción: instálalo en Kitsu → Asistente de instalación → «Motor de transcripción y traductor».'));
+      const id = add(file, langName, { outDir });
+      if (!id) return reject(new Error('Formato no soportado: ' + path.basename(file || '') + ' (Word, Excel, PowerPoint, PDF, imágenes o texto).'));
+      const job = queue.find((j) => j.id === id) || (current && current.id === id ? current : null);
+      if (!job) return reject(new Error('No pude poner en cola la traducción.'));
+      job.onDone = resolve; job.onError = (m) => reject(new Error(m)); job.onProgress = onProgress;
+    });
+  }
+
+  return { add, addImage, translateFile, langOf, text, cancel, cancelAll, ready, langs: () => Object.keys(LANGS), busy: () => !!proc || queue.length > 0, EXT_OK };
 };

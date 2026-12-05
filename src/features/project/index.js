@@ -15,6 +15,7 @@ const bench = require('./bench');
 const knowledge = require('./knowledge');
 const createStore = require('./store');
 const { createWeb, GROUNDED_SYS } = require('./web');
+const engines = require('./engines');
 const vision = require('./vision');
 const router = require('./router');
 const { createPcWorkspace } = require('./pc');
@@ -79,10 +80,10 @@ module.exports = function createProject(ctx) {
     const info = await hwInfo();
     const c = cfg();
     const fit = hw.fit(m.size, info, 8192);
-    let numCtx = c.projCtx && c.projCtx !== 'auto' ? +c.projCtx : hw.recommendCtx(m.size, info, wanted || 16384, m.ctx || 32768);
+    let numCtx = c.projCtx && c.projCtx !== 'auto' ? +c.projCtx : (c.ollamaCtx && !c.lowResource ? +c.ollamaCtx : hw.recommendCtx(m.size, info, wanted || 16384, m.ctx || 32768));
     if (c.ollamaNumCtx && c.lowResource) numCtx = Math.min(numCtx, Math.max(2048, +c.ollamaNumCtx));
     const threads = parseInt(c.ollamaThreads, 10) || 0;
-    const keepAlive = (ctx.isGaming && ctx.isGaming()) ? 0 : c.lowResource ? '2m' : '15m';   // cargado entre pasos de la misma tarea
+    const keepAlive = (ctx.isGaming && ctx.isGaming()) ? 0 : c.lowResource ? '2m' : (c.ollamaKeepAlive || '30m');   // cargado entre pasos de la misma tarea
     let warn = '';
     if (fit.where === 'no') {
       numCtx = 2048;
@@ -109,7 +110,7 @@ module.exports = function createProject(ctx) {
   }
 
   // ---------- Enviar un mensaje (agente o chat) ----------
-  async function send({ projectId, threadId, text, mode = 'auto', attachments = [], model, reviewer, think, web, unattended = false }) {
+  async function send({ projectId, threadId, text, mode = 'auto', attachments = [], model, reviewer, think, web, engine, unattended = false }) {
     if (run) throw new Error('Ya hay una tarea en marcha. Pulsa Detener o espera a que termine.');
     const p = store.get(projectId); if (!p) throw new Error('Proyecto no encontrado');
     const up = await (ctx.ensureOllama ? ctx.ensureOllama() : models.up());
@@ -130,11 +131,11 @@ module.exports = function createProject(ctx) {
       const info = await hwInfo().catch(() => null);
       let files = []; try { if (p.folder) files = createWorkspace(p.folder, {}).listFiles().slice(0, 4000); } catch (e) {}
       const cls = router.classify(text, { attachments: att, hasFolder: !!p.folder, files });
-      if (mode !== 'auto' && !(mode === 'chat' && cls.route === 'pc' && !att.length)) cls.route = mode === 'agent' ? 'agent' : (att.some((a) => a.image) ? 'vision' : att.some((a) => a.text) ? 'docs' : 'chat');
-      const pick = router.chooseModel(cls, inst, { fitOf: info ? (size) => hw.fit(size, info) : null, bench: readJson(benchFile, null), fallback: c.ollamaModel });
+      if (mode !== 'auto' && !(mode === 'chat' && ((cls.route === 'pc' && !att.length) || cls.route === 'translate'))) cls.route = mode === 'agent' ? 'agent' : (att.some((a) => a.image) ? 'vision' : att.some((a) => a.text) ? 'docs' : 'chat');
+      const pick = router.chooseModel(cls, inst, { fitOf: info ? (size) => hw.fit(size, info) : null, bench: readJson(benchFile, null), fallback: c.ollamaModel, preferred: c.mainModel });
       if (mode === 'auto') { mode = cls.route === 'agent' ? 'agent' : 'chat'; if (cls.web && web === undefined) web = true; }
       if (!modelName) modelName = pick.model || c.ollamaModel;
-      routeInfo = { route: cls.route, label: router.LABEL[cls.route] || cls.route, why: cls.why, web: !!web && mode === 'chat', model: modelName, modelWhy: model && model !== 'auto' ? 'elegido por ti' : pick.reason, noVision: !!pick.noVision };
+      routeInfo = { target: cls.target, route: cls.route, label: router.LABEL[cls.route] || cls.route, why: cls.why, web: !!web && mode === 'chat', model: modelName, modelWhy: model && model !== 'auto' ? 'elegido por ti' : pick.reason, noVision: !!pick.noVision };
     }
     t.mode = mode;
     const userMsg = { role: 'user', content: text, mode, at: Date.now(), attachments: att.map((a) => ({ name: a.name, kind: a.kind, error: a.error || '', chars: (a.text || '').length })) };
@@ -146,12 +147,26 @@ module.exports = function createProject(ctx) {
     (async () => {
       let result;
       try {
+        // «Razonar» con el modelo principal instruct → usa su variante que razona (si está instalada)
+        if ((think !== undefined ? think : c.projThink) && c.thinkModel && modelName === c.mainModel && mode !== 'agent') modelName = c.thinkModel;
         const pl = await plan(modelName, mode === 'agent' ? 16384 : 8192);
         emit({ type: 'plan', projectId, model: modelName, numCtx: pl.numCtx, fit: pl.fit.label, where: pl.fit.where, warn: pl.warn, client: 'Kitsu Agente', location: 'local · 127.0.0.1:11434' });
-        if (mode === 'agent') result = await runAgent(p, t, text, att, pl, { reviewer: reviewer !== undefined ? reviewer : (p.reviewer || c.projReviewer), think: think !== undefined ? think : !!c.projThink, abort });
+        const eng = engine || c.projEngine || 'kitsu';
+        if (mode === 'agent' && eng !== 'kitsu' && p.folder) {
+          result = await runEngine(eng, p, t, text, pl, { abort }).catch((e) => ({ role: 'assistant', content: e.message, error: true, engine: { id: eng, name: eng, ok: false, files: [], code: -1, log: e.message }, model: modelName, at: Date.now() }));
+          // Si el motor externo falló sin tocar nada, el agente de Kitsu lo intenta para que la tarea se logre igual
+          const failedTools = /✗ |Error: File|"name"\s*:\s*"(edit|write|bash|read)"/.test(result.engine.log || '');
+          if ((!result.engine.ok || failedTools) && !result.engine.files.length && !abort.signal.aborted) {
+            emit({ type: 'note', projectId, text: (engines.ENGINES[eng] || { name: eng }).name + ' no pudo con la tarea; la intento con Kitsu Agente.' });
+            const r2 = await runAgent(p, t, text, att, pl, { reviewer: reviewer !== undefined ? reviewer : (p.reviewer || c.projReviewer), think: think !== undefined ? think : !!c.projThink, abort });
+            const pre = `_${(engines.ENGINES[eng] || { name: eng }).name} no lo consiguió (código ${result.engine.code}); lo hizo Kitsu Agente._\n\n`; r2.content = pre + r2.content; if (r2.report) r2.report.summary = pre + (r2.report.summary || ''); result = r2;
+          }
+        }
+        else if (mode === 'agent') result = await runAgent(p, t, text, att, pl, { reviewer: reviewer !== undefined ? reviewer : (p.reviewer || c.projReviewer), think: think !== undefined ? think : !!c.projThink, abort });
         else {
           const style = routeInfo ? routeInfo.route : router.classify(text, { attachments: att }).route;
-          if (style === 'pc' && cfg().pcAccess !== false) result = await runPc(p, t, text, att, pl, { abort, web: c.projWeb !== false });
+          if (style === 'translate' && ctx.translateFile) result = await runTranslate(p, text, attachments || [], (routeInfo && routeInfo.target) || router.targetLang(router.norm ? router.norm(text) : text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')), { abort });
+          else if (style === 'pc' && cfg().pcAccess !== false) result = await runPc(p, t, text, att, pl, { abort, web: c.projWeb !== false });
           else result = await runChat(p, t, text, att, pl, { think: think !== undefined ? think : !!c.projThink, web: !!web && c.projWeb !== false, abort, style });
         }
       } catch (e) {
@@ -206,15 +221,63 @@ module.exports = function createProject(ctx) {
     return { role: 'assistant', content, report: { ...report, transcript: undefined }, model: pl.model.name, at: Date.now() };
   }
 
+
+
+  // ---------- Traducir archivos conservando el diseño (Word, Excel, PowerPoint, PDF, imágenes) ----------
+  const produced = new Set();
+  async function runTranslate(p, text, files, lang, { abort }) {
+    const t0 = Date.now(); const done = [], errs = [];
+    for (const f of files) {
+      if (abort.signal.aborted) break;
+      emit({ type: 'note', projectId: p.id, text: `🌍 Traduciendo ${path.basename(f)} al ${lang}…` });
+      try {
+        const out = await ctx.translateFile(f, lang, { onProgress: (line) => { const m = /^PROG:(.*)$/.exec(line); if (m) { try { const j = JSON.parse(m[1]); emit({ type: 'note', projectId: p.id, text: `${path.basename(f)}: ${j.done}/${j.total} bloques` }); } catch (e) {} } else emit({ type: 'note', projectId: p.id, text: line.replace(/^INFO:/, '') }); } });
+        produced.add(path.resolve(out));
+        let image = '';
+        if (/\.(png|jpe?g|webp|bmp|gif)$/i.test(out)) { try { const b = fs.readFileSync(out); if (b.length < 8 * 1024 * 1024) image = 'data:image/' + path.extname(out).slice(1).toLowerCase().replace('jpg', 'jpeg') + ';base64,' + b.toString('base64'); } catch (e) {} }
+        done.push({ name: path.basename(out), path: out, from: path.basename(f), image });
+      } catch (e) { errs.push(`${path.basename(f)}: ${e.message}`); }
+    }
+    const content = (done.length ? `Listo: ${done.length === 1 ? 'tu archivo traducido' : done.length + ' archivos traducidos'} al **${lang}**, con el mismo diseño. El original no se tocó.\n\n` + done.map((d) => `- **${d.name}** _(de ${d.from})_\n  \`${d.path}\``).join('\n') : 'No pude traducir los archivos.') +
+      (errs.length ? '\n\n**Problemas:**\n' + errs.map((e) => '- ' + e).join('\n') : '');
+    return { role: 'assistant', content, files: done, model: cfg().ollamaModel || '', at: Date.now(), stats: { ms: Date.now() - t0 } };
+  }
+
+  // ---------- Motores externos (OpenCode, Aider) con tu Ollama ----------
+  function changedSince(folder, since) {
+    const out = []; const SKIP = /(^|[\\/])(node_modules|\.git|dist|build|out|\.next|__pycache__|\.venv|venv)([\\/]|$)/;
+    const walk = (d, depth) => { if (depth > 8 || out.length > 200) return; let ents; try { ents = fs.readdirSync(d, { withFileTypes: true }); } catch (e) { return; }
+      for (const e of ents) { const f = path.join(d, e.name); if (SKIP.test(f)) continue; if (e.isDirectory()) walk(f, depth + 1); else { try { if (fs.statSync(f).mtimeMs >= since - 500) out.push(path.relative(folder, f)); } catch (er) {} } } };
+    walk(folder, 0); return out.filter((f) => !/^\.aider|opencode\.json$/.test(f));
+  }
+  function gitDiff(folder) {
+    return new Promise((res) => { if (!fs.existsSync(path.join(folder, '.git'))) return res(''); execFile('git', ['diff', '--no-color', '--stat', '--patch', '--', '.'], { cwd: folder, windowsHide: true, maxBuffer: 8 * 1024 * 1024, encoding: 'utf8', timeout: 20000 }, (e, o) => res(e ? '' : String(o || ''))); });
+  }
+  async function runEngine(id, p, t, text, pl, { abort }) {
+    const E = engines.ENGINES[id]; if (!E) throw new Error('Motor desconocido: ' + id);
+    emit({ type: 'engine-start', projectId: p.id, engine: id, name: E.name, model: pl.model.name, folder: p.folder });
+    const t0 = Date.now(); let lines = 0;
+    const prev = t.messages.slice(0, -1).filter((m) => m.role === 'assistant').slice(-1)[0];
+    const task = text + (prev && /^(y |ahora|también|tambien|sigue|continúa|continua|arregla eso|hazlo)/i.test(text.trim()) ? '\n\nContexto de la tarea anterior: ' + String(prev.content || '').slice(0, 800) : '') +
+      '\n\nResponde y explica en español. Al terminar, resume qué archivos cambiaste y cómo lo verificaste.';
+    const r = await engines.runTask(id, { folder: p.folder, task, model: pl.model.name, signal: abort.signal, numCtx: +cfg().projEngineCtx || Math.max(8192, +cfg().ollamaCtx || 16384),
+      onLine: (l) => { if (lines++ < 4000) emit({ type: 'engine-line', projectId: p.id, engine: id, kind: l.kind, text: String(l.text).slice(0, 2000) }); } });
+    const files = changedSince(p.folder, t0);
+    const diff = await gitDiff(p.folder);
+    const content = `**${E.icon} ${E.name}** ${r.ok ? 'terminó' : (abort.signal.aborted ? 'se detuvo' : 'terminó con código ' + r.code)} en ${(r.ms / 1000).toFixed(0)} s con **${r.model}** (local).\n\n${r.summary}` +
+      (files.length ? `\n\n**Archivos cambiados (${files.length}):**\n` + files.slice(0, 30).map((f) => '- `' + f + '`').join('\n') : '\n\n_No cambió archivos._');
+    return { role: 'assistant', content, model: r.model, at: Date.now(), engine: { id, name: E.name, cmd: r.cmd, code: r.code, ok: r.ok, ms: r.ms, files, diff: diff.slice(0, 200000), log: r.output.slice(-60000) }, stats: { ms: r.ms } };
+  }
+
   // Asistente de PC: herramientas reales sobre Windows (lectura libre; cambios con permiso)
   async function runPc(p, t, text, att, pl, { abort, web }) {
     const ws = createPcWorkspace({ confirm, python: ctx.pythonExe && ctx.pythonExe(), openPath: ctx.openPath, openExternal: ctx.openExternal,
       web: web ? createWeb({ signal: abort.signal }) : null, onEvent: (e) => emit({ ...e, projectId: p.id }),
-      vision: (imgs, q) => vision.describe(imgs, q, { signal: abort.signal }), beforeShot: ctx.beforeShot, afterShot: ctx.afterShot, images: att.filter((a) => a.image).map((a) => a.image) });
+      vision: (imgs, q) => vision.describe(imgs, q, { signal: abort.signal }), translateFile: ctx.translateFile, beforeShot: ctx.beforeShot, afterShot: ctx.afterShot, images: att.filter((a) => a.image).map((a) => a.image) });
     run.ws = ws;
     const history = t.messages.slice(0, -1).slice(-6).map((m) => ({ role: m.role, content: String(m.report ? m.report.summary : m.content).slice(0, 1500) }));
     const steps = [];
-    const rep = await agent.runTask({ ws, task: text, model: pl.model.name, numCtx: Math.max(pl.numCtx, 8192), numThread: pl.numThread, keepAlive: pl.keepAlive, maxSteps: 14, history, signal: abort.signal,
+    const rep = await agent.runTask({ ws, task: text, model: pl.model.name, numCtx: pl.numCtx, numThread: pl.numThread, keepAlive: pl.keepAlive, maxSteps: /optimiz|arregl|solucion|haz que|hasta que|repara|no (abre|inicia|funciona)|lento|fps|instala|actualiza/i.test(text) ? 40 : 14, history, signal: abort.signal,
       isGaming: () => false, onEvent: (e) => { if (e.type === 'tool') steps.push({ name: e.name, args: e.args }); if (e.type === 'tool-result' && steps.length) steps[steps.length - 1].ok = e.ok; emit({ ...e, projectId: p.id }); } });
     const content = rep.summary || (rep.status === 'stopped' ? 'Detenido.' : 'No pude completar la consulta.');
     return { role: 'assistant', content, pc: { steps, ms: rep.ms, tps: rep.tps, status: rep.status }, model: pl.model.name, at: Date.now(), stats: { ms: rep.ms, tps: rep.tps, tokens: rep.evalTokens } };
@@ -478,14 +541,30 @@ module.exports = function createProject(ctx) {
     saveDesign: (a) => saveDesign(a),
     ensureDefault: () => { let p = store.list().find((x) => x.isDefault); if (!p) { p = store.create({ name: 'Chat rápido' }); p = store.update(p.id, { isDefault: true }); } return p; },
     installTool: ({ which: w }) => installTool(w),
+    engines: () => engines.detect(),
+    openLocal: ({ file, reveal }) => { const f = path.resolve(String(file || '')); if (!produced.has(f) && !/ \[[A-Z]{2}\]( \(\d+\))?\.\w+$/.test(f)) throw new Error('Archivo no permitido'); if (reveal && ctx.showItem) ctx.showItem(f); else ctx.openPath(f); return true; },
+    engineInstall: async ({ id }) => {
+      const E = engines.ENGINES[id]; if (!E || id === 'kitsu') throw new Error('Motor desconocido');
+      const cmd = engines.installCommand(id);
+      const ok = await confirm({ kind: 'install', title: 'Instalar ' + E.name, detail: cmd + '\n\nSe abre una ventana para que veas el progreso. Es gratis y de código abierto; usará tus modelos de Ollama.' });
+      if (!ok) return false;
+      openTerminal(os.homedir(), cmd + (id === 'opencode' ? '' : ''), 'Instalando ' + E.name);
+      return true;
+    },
+    engineOpen: async ({ id, projectId, model }) => {
+      const p = store.get(projectId); if (!p || !p.folder) throw new Error('Elige primero la carpeta del proyecto.');
+      let m = model && model !== 'auto' ? model : '';
+      if (!m) { const inst = await models.installed().catch(() => []); m = router.chooseModel({ route: 'agent', kind: 'code' }, inst, {}).model || cfg().ollamaModel; }
+      return engines.openInteractive(id, p.folder, m, openTerminal);
+    },
     claudeCode: ({ id, model }) => launchClaudeCode(id, model),
     openExternal: ({ url }) => { if (/^https?:\/\//i.test(url || '') && ctx.openExternal) ctx.openExternal(url); return true; },
     openFolder: ({ id }) => { const p = store.get(id); if (p && p.folder) ctx.openPath(p.folder); return true; },
     openFile: ({ id, file }) => { const p = store.get(id); if (p && p.folder) { const abs = path.resolve(p.folder, file); if (abs.startsWith(path.resolve(p.folder))) ctx.openPath(abs); } return true; },
-    setSettings: (patch) => { const allowed = ['projModel', 'projReviewer', 'projThink', 'projMaxSteps', 'projCtx', 'projAlternate', 'projWeb']; const o = {}; for (const k of allowed) if (k in (patch || {})) o[k] = patch[k]; ctx.setConfig(o); return settings(); },
+    setSettings: (patch) => { const allowed = ['projModel', 'projReviewer', 'projThink', 'projMaxSteps', 'projCtx', 'projAlternate', 'projWeb', 'projEngine']; const o = {}; for (const k of allowed) if (k in (patch || {})) o[k] = patch[k]; ctx.setConfig(o); return settings(); },
     unloadAll: async () => { for (const m of await models.loaded()) await agent.unloadModel(m.name); return true; }
   };
-  function settings() { const c = cfg(); return { projModel: c.projModel || '', projReviewer: c.projReviewer || '', projThink: !!c.projThink, projMaxSteps: c.projMaxSteps || 40, projCtx: c.projCtx || 'auto', projAlternate: c.projAlternate || 'auto', projWeb: c.projWeb !== false }; }
+  function settings() { const c = cfg(); return { projModel: c.projModel || '', projReviewer: c.projReviewer || '', projThink: !!c.projThink, projMaxSteps: c.projMaxSteps || 40, projCtx: c.projCtx || 'auto', projAlternate: c.projAlternate || 'auto', projWeb: c.projWeb !== false, projEngine: c.projEngine || 'kitsu' }; }
 
   async function call(method, args) {
     const fn = api[method];

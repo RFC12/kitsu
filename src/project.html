@@ -58,6 +58,7 @@
                 <button data-mode="chat" title="Escribir, analizar documentos e imágenes, aprender">💬 Chat</button>
               </div>
               <button class="ghost" id="attachBtn" title="Adjuntar archivos (o arrástralos aquí)">📎 Adjuntar</button>
+              <label class="mini" id="engWrap" title="Qué agente hace las tareas de programación"><span>Motor</span><select id="engineSel"><option value="kitsu">🦊 Kitsu</option></select></label>
               <label class="mini"><span>Modelo</span><select id="modelSel"></select></label>
               <label class="mini" id="revWrap"><span>Revisor</span><select id="reviewSel"></select></label>
               <label class="toggle" title="Razonar más: más lento, a veces mejor"><input type="checkbox" id="thinkChk"><span>Razonar</span></label>
@@ -97,6 +98,10 @@
           <div class="card">
             <div class="card-h"><h3>Candidatos para comparar</h3><span class="muted sm">Nada se descarga sin que lo pulses. Tamaños aproximados.</span></div>
             <div id="candGrid" class="mgrid"></div>
+          </div>
+          <div class="card accent">
+            <div class="card-h"><h3>Agentes de programación</h3><span class="muted sm">Gratis, de código abierto y con tus modelos de Ollama. Elige cuál hace las tareas del modo 🤖 Agente.</span></div>
+            <div id="engGrid" class="enggrid"></div>
           </div>
           <div class="card">
             <div class="card-h"><h3>Claude Code con un modelo local <span class="tag">opcional</span></h3></div>

@@ -61,7 +61,7 @@ module.exports = function createSetup(ctx) {
   function recommendModel(h) {
     const vram = h.vram || 0, ram = h.ram.total || 0;
     if (vram >= 15 * GB || (!vram && ram >= 48 * GB)) return { name: 'gpt-oss:20b', size: 14 * GB, why: 'Tu GPU tiene memoria de sobra para un modelo grande con herramientas.' };
-    if (vram >= 7 * GB) return { name: 'qwen2.5-coder:7b', size: 4.7 * GB, why: 'Cabe entero en tu GPU: rápido para programar y para el chat.' };
+    if (vram >= 7 * GB) return { name: 'qwen3-vl:8b-instruct', size: 6.2 * GB, why: 'Todo en uno para tu GPU: chat, imágenes, documentos, traducción y herramientas con un solo modelo siempre cargado.' };
     if (vram >= 4 * GB || ram >= 12 * GB) return { name: 'qwen3:4b', size: 2.5 * GB, why: 'Ligero y con herramientas: va bien en tu equipo.' };
     return { name: 'qwen2.5:1.5b', size: 1 * GB, why: 'Tu equipo tiene poca memoria: un modelo pequeño irá fluido.' };
   }
@@ -130,6 +130,12 @@ module.exports = function createSetup(ctx) {
     C.push({ id: 'git', group: 'Modo Proyecto', name: 'Git', required: false, ok: !!git, detail: git || 'No instalado (ramas, commits, diff)', action: git ? '' : 'install', size: 0.35 * GB });
     C.push({ id: 'gh', group: 'Modo Proyecto', name: 'GitHub CLI', required: false, ok: !!gh, detail: gh || 'No instalado (issues, PR, push)', action: gh ? '' : 'install', size: 0.05 * GB });
     C.push({ id: 'node', group: 'Modo Proyecto', name: 'Node.js LTS', required: false, ok: !!node, detail: node || 'No instalado (proyectos JavaScript; Kitsu usa su propio motor si falta)', action: node ? '' : 'install', size: 0.1 * GB });
+    try {
+      const eng = await require('./project/engines').detect();
+      C.push({ id: 'opencode', group: 'Agentes de programación', name: 'OpenCode', required: false, optional: true, ok: eng.opencode.installed, detail: eng.opencode.installed ? 'Instalado · usa tus modelos de Ollama' : (node ? 'Agente de terminal gratuito, parecido a Claude Code' : 'Necesita Node.js'), action: eng.opencode.installed || !node ? '' : 'install', needs: 'node', size: 0.15 * GB });
+      C.push({ id: 'aider', group: 'Agentes de programación', name: 'Aider', required: false, optional: true, ok: eng.aider.installed, detail: eng.aider.installed ? 'Instalado · usa tus modelos de Ollama' : (realPython ? 'Programación en pareja por terminal, muy madura con Git' : 'Necesita Python'), action: eng.aider.installed || !realPython ? '' : 'install', needs: 'python', size: 0.4 * GB });
+      C.push({ id: 'cline', group: 'Agentes de programación', name: 'Cline para VS Code', required: false, optional: true, ok: eng.cline.installed, detail: eng.cline.installed ? 'Instalado en VS Code' : eng.cline.vscode ? 'Falta la extensión en VS Code' : 'Instala VS Code + la extensión Cline', action: eng.cline.installed ? '' : 'install', size: (eng.cline.vscode ? 0.05 : 0.45) * GB });
+    } catch (e) {}
     C.push({ id: 'claude', group: 'Modo Proyecto', name: 'Claude Code (opcional)', required: false, optional: true, ok: !!claude, detail: claude ? 'Instalado' : 'Opcional: Kitsu funciona sin él', action: claude || !node ? '' : 'install', size: 0.1 * GB });
 
     // --- Requisitos ---
@@ -179,6 +185,11 @@ module.exports = function createSetup(ctx) {
         if (!fs.existsSync(bat)) bat = path.join(ctx.resourcesDir(), 'INSTALAR-TRANSCRIPCION.bat');
         if (!fs.existsSync(bat)) throw new Error('No encuentro el instalador del motor de transcripción.');
         ok = await terminal('Kitsu · motor de transcripción', `"${bat}" < nul`);
+      } else if (id === 'opencode' || id === 'aider' || id === 'cline') {
+        const E = require('./project/engines');
+        ok = await terminal('Kitsu · instalando ' + E.ENGINES[id].name, E.installCommand(id));
+        refreshPath();
+        if (id === 'opencode') { try { const inst = await models.installed(); E.configureOpencode(inst.map((m) => m.name)); } catch (e) {} }
       } else if (id === 'claude') {
         ok = await terminal('Kitsu · Claude Code', 'npm install -g @anthropic-ai/claude-code');
       } else if (id === 'move-models') {

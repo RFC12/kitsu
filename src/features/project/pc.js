@@ -69,6 +69,8 @@ const DEFS = {
   kill_process: ['Close a program/process by name or PID (asks the user).', S({ name: str('Process name'), pid: int('PID') })],
   view_image: ['Look at an image file on the PC (photo, screenshot, scan) and describe it / read its text with the local vision model. Use it whenever the user asks what an image shows.', S({ path: str('Image file (png, jpg, webp, gif, bmp)'), question: str('What to look for in the image') }, ['path'])],
   screenshot: ['Take a screenshot of the user\'s screen RIGHT NOW and look at it (errors on screen, what is open, "what do you see on my screen").', S({ question: str('What to look for'), save_to: str('Optional: folder or file path to also save the PNG') })],
+  translate_file: ['Translate a document or image on the PC (Word, Excel, PowerPoint, PDF, PNG/JPG…) into another language keeping the original layout. Creates a NEW file next to the original (the original is untouched).', S({ path: str('File to translate'), language: str('Target language in Spanish, e.g. Inglés, Español, Japonés') }, ['path', 'language'])],
+  software: ['Search, install or update programs and runtimes with winget (DirectX, Visual C++ redistributables, Java, .NET, XNA, Vulkan, drivers tools, any app). install/upgrade ask the user first.', S({ action: str('search | install | upgrade | list-upgrades'), name: str('Program or alias: directx, vcredist, java, java8, dotnet, dotnet-desktop, xna, vulkan, 7zip, python, git, node… or a winget id') }, ['action'])],
   run_powershell: ['Run a PowerShell command on the PC and get the real output. Read-only commands (Get-*, ipconfig, systeminfo…) run directly; anything that changes the PC asks the user.', S({ command: str('PowerShell command'), timeout_seconds: int('Default 60') }, ['command'])]
 };
 
@@ -221,6 +223,38 @@ function createPcWorkspace(hooks = {}) {
     return { ok: /ok/.test(r.out), text: /ok/.test(r.out) ? 'Cerrado: ' + what : 'No pude cerrarlo: ' + r.err.slice(0, 200) };
   };
 
+
+  // ---- Traducir archivos del PC ----
+  tools.translate_file = async ({ path: p, language = 'Español' }) => {
+    if (!hooks.translateFile) return { ok: false, text: 'El traductor no está disponible en este modo.' };
+    const abs = expandPath(p); if (!fs.existsSync(abs)) return { ok: false, text: 'No existe: ' + abs };
+    emit({ type: 'note', text: `🌍 Traduciendo ${path.basename(abs)} al ${language}…` });
+    try { const out = await hooks.translateFile(abs, language); return { ok: true, text: `Traducido al ${language} conservando el diseño. Nuevo archivo: ${out} (el original no se tocó).` }; }
+    catch (e) { return { ok: false, text: 'No pude traducirlo: ' + e.message }; }
+  };
+
+  // ---- Programas y runtimes con winget ----
+  const ALIAS = { directx: ['Microsoft.DirectX'], vcredist: ['Microsoft.VCRedist.2015+.x64', 'Microsoft.VCRedist.2015+.x86'], 'vc++': ['Microsoft.VCRedist.2015+.x64', 'Microsoft.VCRedist.2015+.x86'],
+    java: ['EclipseAdoptium.Temurin.21.JRE'], java8: ['EclipseAdoptium.Temurin.8.JRE'], java17: ['EclipseAdoptium.Temurin.17.JRE'], jdk: ['EclipseAdoptium.Temurin.21.JDK'],
+    dotnet: ['Microsoft.DotNet.Runtime.8'], 'dotnet-desktop': ['Microsoft.DotNet.DesktopRuntime.8'], xna: ['Microsoft.XNARedist'], vulkan: ['KhronosGroup.VulkanRT'],
+    '7zip': ['7zip.7zip'], python: ['Python.Python.3.12'], git: ['Git.Git'], node: ['OpenJS.NodeJS.LTS'], openal: ['CreativeTechnology.OpenAL'], physx: ['Nvidia.PhysX'] };
+  tools.software = async ({ action = 'search', name = '' }) => {
+    if (!IS_WIN) return { ok: false, text: 'Solo en Windows.' };
+    const key = String(name || '').toLowerCase().trim();
+    const ids = ALIAS[key] || (name ? [name] : []);
+    const wg = (args, ms) => ps(`winget ${args} --accept-source-agreements --disable-interactivity 2>&1 | Out-String -Width 200`, ms);
+    if (action === 'list-upgrades') { const r = await wg('upgrade', 90000); return { ok: true, text: clip(scrub(r.out), 8000) }; }
+    if (action === 'search') { const r = await wg(`search "${String(name).replace(/"/g, '')}"`, 60000); return { ok: true, text: clip(scrub(r.out), 6000) + (ALIAS[key] ? `\nAlias de Kitsu para "${key}": ${ALIAS[key].join(', ')}` : '') }; }
+    if (action === 'install' || action === 'upgrade') {
+      if (!ids.length) return { ok: false, text: 'Dime qué programa.' };
+      if (!(await confirm({ kind: 'install', title: (action === 'install' ? 'Instalar ' : 'Actualizar ') + name, detail: 'winget ' + action + ' ' + ids.join(' + ') + '\nWindows puede pedir permiso de administrador.' }))) return { ok: false, text: 'El usuario no autorizó la instalación.' };
+      const outs = [];
+      for (const id of ids) { emit({ type: 'note', text: `📦 ${action === 'install' ? 'Instalando' : 'Actualizando'} ${id}…` }); const r = await wg(`${action} --id "${id}" -e --silent --accept-package-agreements`, 20 * 60000); outs.push(`${id}: ${/Successfully|correctamente|instalado|No available upgrade|already installed|ya está instalado/i.test(r.out) ? '✔' : '⚠'}\n` + clip(scrub(r.out).split('\n').filter((l) => l.trim() && !/^[\s\-\\|/]+$|█|▒/.test(l)).slice(-6).join('\n'), 1200)); }
+      return { ok: true, text: outs.join('\n\n') };
+    }
+    return { ok: false, text: 'Acción no válida (search, install, upgrade, list-upgrades).' };
+  };
+
   // ---- Imágenes: el modelo con visión mira fotos y la pantalla ----
   const IMG_RE = /\.(png|jpe?g|webp|gif|bmp)$/i;
   const look = async (b64, question, where) => {
@@ -276,7 +310,10 @@ Rules:
 - "What takes most space" → folder_size (it sorts by size). Use list_dir with sort_by=size for files only.
 - Internet (if web_search is available): for current facts search, open 1-2 good results with fetch_url and answer only from what they say, citing the URL.
 - NEVER invent data: every number, name, path or date in your answer must come from a tool result in this conversation. If a tool failed or returned nothing, say so.
-- Use the minimum tools needed, then call finish with the answer.
+- Translation of a file on the PC → translate_file (it keeps the layout and never touches the original).
+- Programs and runtimes (DirectX 9-12 extras, Visual C++ 2015-2022, Java, .NET, XNA, Vulkan, PhysX…) → software (search first if unsure of the id).
+- GOAL MODE: when the user wants something fixed, optimized or made to work (a game that stutters or won't start, a slow PC, a tool that fails), work like a technician until the goal is reached: 1) diagnose with real data (system_info, processes, disks, run_powershell: Get-WinEvent errors, GPU/driver info, power plan, startup apps, temp/cache sizes), 2) apply ONE change at a time (each change asks permission), 3) verify the effect with a measurement, 4) continue or revert. Typical safe fixes: high-performance power plan (powercfg), closing heavy background apps, clearing shader/DirectX/NVIDIA caches and temp files, installing missing runtimes (vcredist, directx, dotnet, java), updating with winget, disabling unneeded startup items, checking free disk space. Explain every step and result in detail in the final answer.
+- Use the minimum tools needed for questions; for goals keep going until verified, then call finish with the answer.
 - Reading and listing are free. Changes (write, move, delete, close programs, commands that modify things) ask the user automatically; if they say no, respect it.
 - User folders: Escritorio, Descargas, Documentos, Imágenes, Vídeos, Música are under ${HOME}.
 - In finish.summary write the final answer for the user in Spanish, clear and well formatted in Markdown (use tables for lists of disks/files/programs), with the real numbers you obtained. Put in verification only the tools you really used.
