@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'">
+<title>Kitsu · Actualización</title>
+<link rel="stylesheet" href="update.css">
+</head>
+<body>
+<div class="card" id="card" data-phase="checking">
+  <header>
+    <div class="av"><svg viewBox="0 0 44 44" class="ring"><circle cx="22" cy="22" r="20" class="trk"/><circle cx="22" cy="22" r="20" class="arc" id="arc"/></svg><span>🦊</span></div>
+    <div class="ttl"><b id="title">Buscando actualizaciones…</b><small id="sub">Kitsu</small></div>
+    <button class="x" id="hideBtn" title="Ocultar (sigue en segundo plano)">—</button>
+  </header>
+
+  <div class="big"><span id="pct">0</span><i>%</i></div>
+  <div class="bar"><div class="fill" id="fill"></div></div>
+  <div class="stats"><span id="sizeTxt">—</span><span id="speedTxt"></span><span id="etaTxt"></span></div>
+
+  <ol class="steps">
+    <li data-s="downloading"><i></i>Descargar</li>
+    <li data-s="ready"><i></i>Verificar</li>
+    <li data-s="installing"><i></i>Instalar</li>
+    <li data-s="restart"><i></i>Reiniciar</li>
+  </ol>
+
+  <details class="notes" id="notesBox" hidden><summary>Novedades de esta versión</summary><div id="notes"></div></details>
+  <p class="msg" id="msg"></p>
+
+  <footer>
+    <label class="auto"><input type="checkbox" id="autoChk"> Instalar y reiniciar solo</label>
+    <div class="grow"></div>
+    <button class="ghost" id="laterBtn" hidden>Más tarde</button>
+    <button class="ghost" id="retryBtn" hidden>Reintentar</button>
+    <button class="primary" id="nowBtn" hidden>Reiniciar ahora</button>
+    <button class="primary" id="okBtn" hidden>¡Genial!</button>
+  </footer>
+</div>
+<script src="update.js"></script>
+</body>
+</html>

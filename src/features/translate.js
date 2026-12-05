@@ -12,7 +12,7 @@ const LANGS = {
   'Coreano': ['Korean', 'KO'], 'Ruso': ['Russian', 'RU'], 'Árabe': ['Arabic', 'AR'], 'Neerlandés': ['Dutch', 'NL'],
   'Polaco': ['Polish', 'PL'], 'Turco': ['Turkish', 'TR'], 'Hindi': ['Hindi', 'HI'], 'Catalán': ['Catalan', 'CA']
 };
-const EXT_OK = /\.(docx|docm|pptx|pptm|xlsx|xlsm|pdf|png|jpe?g|webp|bmp|tiff?|gif|txt|md|srt|vtt|log)$/i;
+const EXT_OK = /\.(docx|docm|pptx|pptm|xlsx|xlsm|pdf|png|jpe?g|webp|bmp|tiff?|gif|txt|md|markdown|srt|vtt|log|rst|adoc|html?|xhtml|epub|odt|ods|odp|odg|csv|tsv|json)$/i;
 
 module.exports = function createTranslate(ctx) {
   // ctx: getConfig, scriptsDir(), send(ch, data), ensureOllama(), notify, say

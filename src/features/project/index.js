@@ -17,6 +17,7 @@ const createStore = require('./store');
 const { createWeb, GROUNDED_SYS } = require('./web');
 const engines = require('./engines');
 const vision = require('./vision');
+const finder = require('./finder');
 const router = require('./router');
 const { createPcWorkspace } = require('./pc');
 
@@ -136,10 +137,24 @@ module.exports = function createProject(ctx) {
       let files = []; try { if (p.folder) files = createWorkspace(p.folder, {}).listFiles().slice(0, 4000); } catch (e) {}
       const cls = router.classify(text, { attachments: att, hasFolder: !!p.folder, files });
       if (mode !== 'auto' && !(mode === 'chat' && ((cls.route === 'pc' && !att.length) || cls.route === 'translate'))) cls.route = mode === 'agent' ? 'agent' : (att.some((a) => a.image) ? 'vision' : att.some((a) => a.text) ? 'docs' : 'chat');
-      const pick = router.chooseModel(cls, inst, { fitOf: info ? (size) => hw.fit(size, info) : null, bench: readJson(benchFile, null), fallback: c.ollamaModel, preferred: c.mainModel });
+      cls.goal = /optimiz|arregl|soluciona|haz que|hasta que|repara|parche|port(ea|ar)?\b|no (abre|inicia|arranca|funciona)|crash|fps|lento|compila|programa|c[oó]digo/i.test(text);
+      cls.think = think !== undefined ? !!think : !!c.projThink;
+      const pick = router.chooseModel(cls, inst, { fitOf: info ? (size) => hw.fit(size, info) : null, bench: readJson(benchFile, null), fallback: c.ollamaModel, preferred: c.mainModel, agentModel: c.agentModel });
       if (mode === 'auto') { mode = cls.route === 'agent' ? 'agent' : 'chat'; if (cls.web && web === undefined) web = true; }
       if (!modelName) modelName = pick.model || c.ollamaModel;
-      routeInfo = { target: cls.target, route: cls.route, label: router.LABEL[cls.route] || cls.route, why: cls.why, web: !!web && mode === 'chat', model: modelName, modelWhy: model && model !== 'auto' ? 'elegido por ti' : pick.reason, noVision: !!pick.noVision };
+      routeInfo = { needFolder: !!cls.needFolder, target: cls.target, route: cls.route, label: router.LABEL[cls.route] || cls.route, why: cls.why, web: !!web && mode === 'chat', model: modelName, modelWhy: model && model !== 'auto' ? 'elegido por ti' : pick.reason, noVision: !!pick.noVision };
+    }
+    // El agente necesita una carpeta y este proyecto (p. ej. «Chat rápido») no tiene: buscarla en tu PC y ofrecerla
+    if (!p.folder && !(att && att.length) && (mode === 'agent' || (routeInfo && routeInfo.needFolder))) {
+      let repos = []; try { const a = await ghAccount(); if (a && a.user) repos = await ghRepos({}).catch(() => []); } catch (e) {}
+      const cands = await finder.findFolders(text, { projects: store.list(), repos: Array.isArray(repos) ? repos : [] }).catch(() => []);
+      t.messages.push({ role: 'user', content: text, mode: 'agent', at: Date.now(), attachments: [] });
+      const msg = { role: 'assistant', at: Date.now(), model: modelName, route: routeInfo, folderPick: { text, candidates: cands },
+        content: cands.length ? 'Para trabajar como agente necesito entrar en la carpeta. Encontré estas en tu PC — elige una (o otra) y empiezo:' : 'Para trabajar como agente necesito la carpeta del juego, app o proyecto. No la encontré por el nombre: elígela y empiezo.' };
+      t.messages.push(msg); store.saveThread(projectId, t);
+      emit({ type: 'run-start', projectId, threadId: t.id, mode: 'agent', model: modelName, title: t.title, route: routeInfo });
+      setTimeout(() => emit({ type: 'run-end', projectId, threadId: t.id, message: msg }), 30);
+      return { threadId: t.id, folderPick: true };
     }
     t.mode = mode;
     const userMsg = { role: 'user', content: text, mode, at: Date.now(), attachments: att.map((a) => ({ name: a.name, kind: a.kind, error: a.error || '', chars: (a.text || '').length })) };
@@ -154,6 +169,9 @@ module.exports = function createProject(ctx) {
         // «Razonar» con el modelo principal instruct → usa su variante que razona (si está instalada)
         const route0 = routeInfo ? routeInfo.route : router.classify(text, { attachments: att }).route;
         if ((think !== undefined ? think : c.projThink) && c.thinkModel && modelName === c.mainModel && mode !== 'agent' && !['pc', 'translate', 'agent', 'vision'].includes(route0)) { modelName = c.thinkModel; emit({ type: 'note', projectId, text: '💭 Razonar activado: uso ' + c.thinkModel + ' (más lento, piensa antes de responder)' }); }
+        if (c.agentModel && modelName === c.agentModel) {
+          try { const ps = await fetch('http://127.0.0.1:11434/api/ps', { signal: AbortSignal.timeout(2500) }).then((r) => r.json()); if (!(ps.models || []).some((m) => m.name === modelName || m.model === modelName)) emit({ type: 'note', projectId, text: '🧠 Cargando ' + modelName + ' (Qwen4, 26 GB en GPU + RAM): la primera vez tarda ~40-60 s; luego responde a ~40 tokens/s.' }); } catch (e) {}
+        }
         const pl = await plan(modelName, mode === 'agent' ? 16384 : 8192);
         emit({ type: 'plan', projectId, model: modelName, numCtx: pl.numCtx, fit: pl.fit.label, where: pl.fit.where, warn: pl.warn, client: 'Kitsu Agente', location: 'local · 127.0.0.1:11434' });
         const eng = engine || c.projEngine || 'kitsu';
@@ -603,6 +621,16 @@ module.exports = function createProject(ctx) {
     addKnowledge: async ({ id, paths }) => { const out = []; for (const f of paths || []) { const d = await knowledge.extract(f, { python: ctx.pythonExe && ctx.pythonExe() }); store.addKnowledge(id, d); out.push({ name: d.name, error: d.error || '', chars: (d.text || '').length }); } return out; },
     removeKnowledge: ({ id, kid }) => { store.removeKnowledge(id, kid); return true; },
     github: ({ id, what, arg }) => github(id, what, arg),
+    // Elegir carpeta para el agente: reutiliza el proyecto de esa carpeta o crea uno; con repo de GitHub, lo clona
+    useFolder: async ({ folder, repo }) => {
+      if (repo) return ghClone({ repo });
+      if (!folder || !fs.existsSync(folder) || !fs.statSync(folder).isDirectory()) throw new Error('Esa carpeta no existe');
+      const abs = path.resolve(folder);
+      const ex = store.list().find((q) => q.folder && path.resolve(q.folder).toLowerCase() === abs.toLowerCase());
+      if (ex) return ex;
+      return store.create({ name: path.basename(abs) || abs, folder: abs });
+    },
+    findFolders: ({ text }) => finder.findFolders(text, { projects: store.list() }),
     ghAccount: () => ghAccount(), ghRepos: (a) => ghRepos(a), ghClone: (a) => ghClone(a), ghCreateRepo: (a) => ghCreateRepo(a), ghLogin: () => ghLogin(), ghLoginCancel: () => ghLoginCancel(),
     saveDesign: (a) => saveDesign(a),
     ensureDefault: () => { let p = store.list().find((x) => x.isDefault); if (!p) { p = store.create({ name: 'Chat rápido' }); p = store.update(p.id, { isDefault: true }); } return p; },

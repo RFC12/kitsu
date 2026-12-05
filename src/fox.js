@@ -45,6 +45,9 @@ window.kitsu.onBounce(() => {
   body.classList.add('bounce');
   setTimeout(() => body.classList.remove('bounce'), 520);
 });
+// inclinación según la velocidad (arrastre/caída) y "aplastón" al aterrizar fuerte
+if (window.kitsu.onTilt) window.kitsu.onTilt((d) => { if (stage) stage.style.setProperty('--tilt', (Number(d) || 0) + 'deg'); });
+if (window.kitsu.onLand) window.kitsu.onLand(() => { body.classList.remove('land'); void body.offsetWidth; body.classList.add('land'); setTimeout(() => body.classList.remove('land'), 380); });
 
 // ---------- trucos / animaciones especiales ----------
 const TRICK_MS = { spin: 700, backflip: 800, roll: 900, jump: 600, dance: 1600, stretch: 1500, yawn: 1600, lookaround: 1800, celebrate: 1500, wink: 700 };

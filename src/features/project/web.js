@@ -118,10 +118,72 @@ function createWeb(opts = {}) {
       try { const pg = await fetch_url({ url: x.url, max_chars: maxChars }); const body = pg.text.replace(/^\[\d+\][^\n]*\n\n/, ''); return pg.ok && body.length > 300 ? { title: x.title, url: x.url, snippet: x.snippet, text: body } : null; } catch (e) { return null; }
     }));
     let sources = got.filter(Boolean).slice(0, pages);
+    // bases de datos verificables primero (artículos revisados por pares, PubMed, Stack Overflow con respuesta aceptada)
+    try { const vs = await verifiedSources(query, { max: 4 }); if (vs.length) sources = [...vs, ...sources].slice(0, pages + vs.length); } catch (e) {}
     if (wiki) { const w = await wikipedia(query); if (w && !sources.some((s) => /wikipedia\.org/.test(s.url))) sources.push({ ...w, text: clip(w.text, maxChars) }); }
     // Si no se pudo abrir ninguna página, al menos usa los resúmenes del buscador.
     if (!sources.length) sources = r.results.slice(0, 6).filter((x) => x.snippet).map((x) => ({ title: x.title, url: x.url, text: x.snippet, snippetOnly: true }));
     return { query: r.query, engines: r.engines, sources };
+  }
+  // ---- Bases de datos verificables (académicas y técnicas): OpenAlex, Crossref, arXiv, PubMed, Stack Overflow ----
+  const ACADEMIC = /\b(estudio|estudios|investigaci\w*|cient[ií]fic\w*|evidencia|paper|art[ií]culo cient\w*|revisi[oó]n sistem\w*|meta.?an[aá]lisis|ensayo cl[ií]nico|seg[uú]n la ciencia|es cierto|es verdad|demostrad\w*|salud|m[eé]dic\w*|enfermedad|tratamiento|f[aá]rmaco|medicamento|nutrici[oó]n|psicolog\w*|f[ií]sica|qu[ií]mica|biolog\w*|clima|study|research|evidence|clinical|peer.?review\w*|doi)\b/i;
+  const MEDICAL = /\b(salud|m[eé]dic\w*|enfermedad|s[ií]ntoma|tratamiento|f[aá]rmaco|medicamento|dosis|c[aá]ncer|diabetes|vacuna|virus|nutrici[oó]n|dieta|cl[ií]nic\w*|paciente|clinical|disease|drug)\b/i;
+  const CODING = /\b(error|exception|excepci[oó]n|stack ?trace|javascript|typescript|python|java|c#|c\+\+|rust|golang|node|npm|react|electron|sql|regex|compil\w*|segfault|undefined|null pointer|api|framework|librer[ií]a|directx|vulkan|opengl|shader|cmake|gradle|msbuild|dll)\b/i;
+  const unInv = (inv) => { if (!inv) return ''; const w = []; for (const [k, pos] of Object.entries(inv)) for (const i of pos) w[i] = k; return w.join(' '); };
+  const j = async (url, ms = 12000) => { const r = await get(url, ms, opts.signal); if (r.status >= 400) throw new Error('HTTP ' + r.status); return JSON.parse(r.body); };
+  async function openalex(q) {
+    const d = await j('https://api.openalex.org/works?per-page=5&filter=has_abstract:true&search=' + encodeURIComponent(q) + '&mailto=kitsu@users.noreply.github.com');
+    return (d.results || []).map((w) => ({ title: w.display_name || w.title, url: w.doi || w.id, doi: (w.doi || '').replace('https://doi.org/', ''), year: w.publication_year,
+      venue: w.primary_location && w.primary_location.source ? w.primary_location.source.display_name : '', cites: w.cited_by_count, type: w.type,
+      text: unInv(w.abstract_inverted_index), db: 'OpenAlex', verified: true }));
+  }
+  async function crossref(q) {
+    const d = await j('https://api.crossref.org/works?rows=4&select=DOI,title,container-title,issued,abstract,is-referenced-by-count,type&query=' + encodeURIComponent(q));
+    return ((d.message && d.message.items) || []).filter((w) => w.abstract).map((w) => ({ title: (w.title || [''])[0], url: 'https://doi.org/' + w.DOI, doi: w.DOI,
+      year: w.issued && w.issued['date-parts'] ? w.issued['date-parts'][0][0] : '', venue: (w['container-title'] || [''])[0], cites: w['is-referenced-by-count'], type: w.type,
+      text: htmlToText(w.abstract || ''), db: 'Crossref', verified: true }));
+  }
+  async function arxiv(q) {
+    const r = await get('https://export.arxiv.org/api/query?max_results=3&search_query=all:' + encodeURIComponent(q), 12000, opts.signal);
+    return [...r.body.matchAll(/<entry>([\s\S]*?)<\/entry>/g)].map((m) => {
+      const g = (t) => ((new RegExp('<' + t + '[^>]*>([\\s\\S]*?)</' + t + '>').exec(m[1]) || [])[1] || '').replace(/\s+/g, ' ').trim();
+      return { title: g('title'), url: g('id'), year: g('published').slice(0, 4), venue: 'arXiv (preprint, sin revisión por pares)', text: g('summary'), db: 'arXiv', verified: false, preprint: true };
+    });
+  }
+  async function pubmed(q) {
+    const s1 = await j('https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi?db=pubmed&retmode=json&retmax=4&sort=relevance&term=' + encodeURIComponent(q));
+    const ids = (s1.esearchresult && s1.esearchresult.idlist) || []; if (!ids.length) return [];
+    const sm = await j('https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esummary.fcgi?db=pubmed&retmode=json&id=' + ids.join(','));
+    const ab = await get('https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=pubmed&rettype=abstract&retmode=text&id=' + ids.join(','), 15000, opts.signal).then((r) => r.body).catch(() => '');
+    const parts = ab.split(/\n\s*\n(?=\d+\.\s)/);
+    return ids.map((id, i) => { const it = (sm.result || {})[id] || {}; return { title: it.title, url: 'https://pubmed.ncbi.nlm.nih.gov/' + id + '/', year: String(it.pubdate || '').slice(0, 4), venue: it.fulljournalname || it.source, type: (it.pubtype || []).join(', '), doi: ((it.articleids || []).find((a) => a.idtype === 'doi') || {}).value, text: (parts[i] || '').slice(0, 5000), db: 'PubMed', verified: true }; });
+  }
+  async function stackoverflow(q) {
+    const d = await j('https://api.stackexchange.com/2.3/search/advanced?order=desc&sort=relevance&answers=1&site=stackoverflow&pagesize=4&filter=withbody&q=' + encodeURIComponent(q));
+    let qs = d.items || [];
+    // búsqueda difusa por título si la exacta no encontró nada
+    if (!qs.length) { const d2 = await j('https://api.stackexchange.com/2.3/similar?order=desc&sort=relevance&site=stackoverflow&pagesize=5&filter=withbody&title=' + encodeURIComponent(q)).catch(() => ({ items: [] })); qs = (d2.items || []).filter((x) => x.answer_count > 0).slice(0, 4); }
+    if (!qs.length) return [];
+    qs.sort((a, b) => (!!b.accepted_answer_id - !!a.accepted_answer_id) || b.score - a.score);
+    const aids = qs.map((x) => x.accepted_answer_id).filter(Boolean);
+    const an = aids.length ? await j('https://api.stackexchange.com/2.3/answers/' + aids.join(';') + '?site=stackoverflow&filter=withbody').catch(() => ({ items: [] })) : { items: [] };
+    return qs.map((x) => { const a = (an.items || []).find((y) => y.answer_id === x.accepted_answer_id); return { title: htmlToText(x.title), url: x.link, year: new Date(x.creation_date * 1000).getFullYear(), venue: 'Stack Overflow · ' + x.score + ' votos' + (a ? ' · respuesta aceptada (' + a.score + ')' : ''), text: htmlToText(x.body).slice(0, 1500) + (a ? '\n\nRESPUESTA ACEPTADA:\n' + htmlToText(a.body).slice(0, 3500) : ''), db: 'Stack Overflow', verified: !!a }; });
+  }
+  async function verifiedSources(query, { max = 5, force = false } = {}) {
+    const q = cleanQuery(query);
+    const jobs = [];
+    const code = CODING.test(query);
+    if (ACADEMIC.test(query) || (force && !code)) { jobs.push(openalex(q), crossref(q)); if (MEDICAL.test(query)) jobs.push(pubmed(q)); else jobs.push(arxiv(q)); }
+    if (code) jobs.push(stackoverflow(q));
+    if (!jobs.length) return [];
+    const all = (await Promise.allSettled(jobs)).flatMap((r) => (r.status === 'fulfilled' ? r.value : []));
+    const seen = new Set(); const out = [];
+    for (const x of all) { const k = (x.doi || x.url || x.title || '').toLowerCase(); if (!x.title || !x.text || x.text.length < 120 || seen.has(k)) continue; seen.add(k); out.push(x); }
+    // más citado y revisado por pares primero
+    out.sort((a, b) => (b.verified - a.verified) || ((b.cites || 0) - (a.cites || 0)));
+    const picked = out.slice(0, max).map((x) => ({ title: `${x.title}${x.year ? ' (' + x.year + ')' : ''}`, url: x.url, text: `[${x.db}${x.verified ? ' ✔ verificable' : ''}${x.venue ? ' · ' + x.venue : ''}${x.doi ? ' · DOI ' + x.doi : ''}${x.cites != null ? ' · ' + x.cites + ' citas' : ''}${x.type ? ' · ' + x.type : ''}]\n${clip(x.text, 4000)}`, db: x.db, verified: x.verified }));
+    ev({ type: 'web', what: 'databases', query: q, count: picked.length, dbs: [...new Set(picked.map((x) => x.db))] });
+    return picked;
   }
   async function fetch_url({ url, max_chars = 12000 }) {
     if (!/^https?:\/\//i.test(url || '')) throw new Error('URL no válida (debe empezar por http:// o https://).');
@@ -132,7 +194,12 @@ function createWeb(opts = {}) {
     ev({ type: 'web', what: 'fetch', url: r.url, status: r.status });
     return { ok: r.status < 400, text: `[${r.status}] ${r.url}\n\n` + clip(text, Math.min(40000, Math.max(2000, +max_chars || 12000))) };
   }
-  return { web_search, fetch_url, research, wikipedia };
+  async function verified_search({ query }) {
+    const all = await verifiedSources(String(query || ''), { max: 5, force: true }).catch(() => []);
+    if (!all.length) return { ok: true, text: 'Sin resultados en las bases verificables. Prueba web_search.' };
+    return { ok: true, text: all.map((x, i) => `[${i + 1}] ${x.title}\n${x.url}\n${x.text}`).join('\n\n---\n\n') };
+  }
+  return { web_search, fetch_url, research, wikipedia, verified_search, verifiedSources, openalex, crossref, arxiv, pubmed, stackoverflow };
 }
 
 const GROUNDED_SYS = `
@@ -142,6 +209,8 @@ MODO INVESTIGACIÓN (fuentes web reales, leídas ahora):
 - Cita la fuente al final de cada dato o frase con su número entre corchetes, p. ej. «Node 22 es la versión LTS [2]».
 - Si las fuentes no contienen la respuesta, o se contradicen, dilo tal cual («Las fuentes que encontré no lo dicen» / «La fuente [1] dice X y la [3] dice Y»). No rellenes huecos.
 - Copia números, fechas y nombres exactamente como aparecen. Prefiere las fuentes oficiales y las más recientes.
+- Las fuentes marcadas «✔ verificable» vienen de bases de datos académicas o técnicas (OpenAlex, Crossref, PubMed, Stack Overflow con respuesta aceptada): dales prioridad sobre webs comerciales o blogs. arXiv es preprint (aún sin revisión por pares): dilo si lo usas.
+- Argumenta la respuesta así: 1) la respuesta directa en una o dos frases; 2) la evidencia que la sostiene, cada dato con su [n] (indica si es metaanálisis, ensayo, estudio observacional, documentación oficial u opinión); 3) matices, límites o lo que está en disputa; 4) conclusión práctica.
 - No escribas tú la lista de fuentes al final: Kitsu la añade automáticamente.`;
 
 module.exports = { GROUNDED_SYS, createWeb, htmlToText, cleanQuery, parseDdg, parseBing };

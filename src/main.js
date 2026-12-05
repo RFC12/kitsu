@@ -181,6 +181,13 @@ const sendFox = (ch, data) => { if (foxWin && !foxWin.isDestroyed()) foxWin.webC
 const sendBar = (ch, data) => { if (barView && !barView.webContents.isDestroyed()) barView.webContents.send(ch, data); };
 const dockOpen = () => dockWin && !dockWin.isDestroyed() && dockWin.isVisible();
 
+let lastTilt = 0, lastTiltAt = 0;
+function sendTilt(deg) {
+  const d = Math.round(deg), now = Date.now();
+  if (Math.abs(d - lastTilt) < 2 && !(d === 0 && lastTilt !== 0)) return;
+  if (now - lastTiltAt < 30 && d !== 0) return;
+  lastTilt = d; lastTiltAt = now; sendFox('fox:tilt', d);
+}
 function pushState() { sendFox('fox:state', { mode: fox.mode, dir: fox.dir, mood: fox.mood }); }
 function setMode(m) { if (fox.mode !== m) { fox.mode = m; pushState(); } }
 function setMood(m) { if (fox.mood !== m) { fox.mood = m; pushState(); } }
@@ -194,12 +201,38 @@ function tick() {
   const k = Math.max(0.2, Math.min(3, dt / 16));   // 1.0 = 60 fps; se adapta si el equipo va más lento/rápido
 
   if (fox.mode === 'drag' && fox.dragOffset) {
+    // arrastre con "muelle": sigue al cursor con un pelín de retraso y se inclina según la velocidad
     const p = screen.getCursorScreenPoint();
-    fox.x = p.x - fox.dragOffset.x; fox.y = p.y - fox.dragOffset.y;
+    const tx = p.x - fox.dragOffset.x, ty = p.y - fox.dragOffset.y;
+    const a = Math.min(1, 0.5 * k);
+    const px = fox.x, py = fox.y;
+    fox.x += (tx - fox.x) * a; fox.y += (ty - fox.y) * a;
+    // velocidad suavizada (para el lanzamiento al soltar)
+    fox.vx = (fox.vx || 0) * 0.6 + ((fox.x - px) / k) * 0.4;
+    fox.vy = (fox.vy || 0) * 0.6 + ((fox.y - py) / k) * 0.4;
+    sendTilt(Math.max(-28, Math.min(28, fox.vx * 1.6)));
   } else if (fox.mode === 'fall') {
+    // caída con inercia horizontal, rozamiento del aire y rebote al aterrizar
     const area = workAreaAt(fox.x, fox.y);
-    fox.vy = Math.min(fox.vy + 1.6 * k, 34); fox.y += fox.vy * k;
-    if (fox.y >= groundY(area)) { fox.y = groundY(area); fox.vy = 0; setMode('idle'); sendFox('fox:bounce'); fox.nextChange = now + 1500; }
+    fox.vy = Math.min(fox.vy + 1.25 * k, 30); fox.y += fox.vy * k;
+    fox.vx = (fox.vx || 0) * Math.pow(0.985, k); fox.x += fox.vx * k;
+    const minX = area.x - 30, maxX = area.x + area.width - FOX_W + 30;
+    if (fox.x < minX || fox.x > maxX) { fox.x = Math.max(minX, Math.min(maxX, fox.x)); fox.vx = -fox.vx * 0.5; }
+    sendTilt(Math.max(-22, Math.min(22, fox.vx * 1.4)));
+    if (fox.y >= groundY(area)) {
+      fox.y = groundY(area);
+      if (fox.vy > 9) { fox.vy = -fox.vy * 0.32; fox.vx *= 0.6; sendFox('fox:land', { hard: true }); }   // pequeño rebote
+      else { fox.vy = 0; fox.vx = 0; sendTilt(0); setMode('idle'); sendFox('fox:bounce'); fox.nextChange = now + 1500; }
+    }
+  } else if (fox.mode === 'settle') {
+    // soltado en el aire sin modo paseo: se queda ahí, pero amortigua el impulso en vez de frenar en seco
+    fox.vx = (fox.vx || 0) * Math.pow(0.82, k); fox.vy = (fox.vy || 0) * Math.pow(0.82, k);
+    fox.x += fox.vx * k; fox.y += fox.vy * k;
+    const area = workAreaAt(fox.x, fox.y);
+    fox.x = Math.max(area.x - 30, Math.min(area.x + area.width - FOX_W + 30, fox.x));
+    fox.y = Math.max(area.y - 20, Math.min(groundY(area), fox.y));
+    sendTilt(Math.max(-18, Math.min(18, fox.vx * 1.4)));
+    if (Math.hypot(fox.vx, fox.vy) < 0.3) { fox.vx = fox.vy = 0; sendTilt(0); setMode('idle'); }
   } else if (fox.play && !dockOpen()) {
     // modo juego: perseguir el cursor por todo el escritorio
     const p = screen.getCursorScreenPoint();
@@ -255,7 +288,13 @@ function tick() {
       fox.curSpeed = (fox.curSpeed || 0) + (target - (fox.curSpeed || 0)) * Math.min(1, 0.12 * k);
       fox.x += fox.dir * fox.curSpeed * k;
       const minX = area.x - 30, maxX = area.x + area.width - FOX_W + 30;
-      if (fox.x < minX || fox.x > maxX) { fox.x = Math.max(minX, Math.min(maxX, fox.x)); fox.dir *= -1; sendFox('fox:state', { mode: 'walk', dir: fox.dir, mood: fox.mood }); }
+      // cerca del borde frena antes de darse la vuelta (no "rebota" contra la pared)
+      const edge = fox.dir > 0 ? maxX - fox.x : fox.x - minX;
+      if (edge < 60) fox.speed = Math.max(0.6, Math.min(fox.speed || 2, edge / 25));
+      if (fox.x < minX || fox.x > maxX) { fox.x = Math.max(minX, Math.min(maxX, fox.x)); fox.dir *= -1; fox.curSpeed = 0.3; fox.speed = 1.3 + Math.random() * 1.2; sendFox('fox:state', { mode: 'walk', dir: fox.dir, mood: fox.mood }); }
+    } else if (fox.curSpeed > 0.05 && fox.mode !== 'drag' && fox.mode !== 'fall') {
+      // deja de caminar deslizando un poquito en vez de pararse de golpe
+      fox.curSpeed *= Math.pow(0.8, k); fox.x += fox.dir * fox.curSpeed * k;
     } else { fox.curSpeed = 0; }
   } else if (fox.mode === 'walk') setMode('idle');
 
@@ -1055,8 +1094,13 @@ function setOrgMode(m) {
 }
 
 // ---------- IPC ----------
-ipcMain.on('fox:drag-start', () => { const p = screen.getCursorScreenPoint(); fox.dragOffset = { x: p.x - fox.x, y: p.y - fox.y }; fox.lastInteraction = Date.now(); setMode('drag'); });
-ipcMain.on('fox:drag-end', () => { fox.dragOffset = null; fox.vy = 0; setMode(config.walk ? 'fall' : 'idle'); fox.lastInteraction = Date.now(); });
+ipcMain.on('fox:drag-start', () => { const p = screen.getCursorScreenPoint(); fox.dragOffset = { x: p.x - fox.x, y: p.y - fox.y }; fox.vx = 0; fox.vy = 0; fox.curSpeed = 0; fox.lastInteraction = Date.now(); setMode('drag'); });
+ipcMain.on('fox:drag-end', () => {
+  fox.dragOffset = null; fox.lastInteraction = Date.now();
+  // conserva el impulso del lanzamiento (limitado) — se siente como soltar algo de verdad
+  fox.vx = Math.max(-26, Math.min(26, fox.vx || 0)); fox.vy = Math.max(-22, Math.min(22, fox.vy || 0));
+  setMode(config.walk ? 'fall' : 'settle');
+});
 // Un clic en el zorrito ABRE SU CHAT directamente (cómodo). Clic derecho = menú.
 ipcMain.on('fox:click', () => {
   fox.lastInteraction = Date.now(); work.lastActive = Date.now(); if (fox.play) { setPlay(false); return; }
@@ -1176,6 +1220,9 @@ async function webAsk(text) {
 ipcMain.handle('bar:input', (_e, text) => {
   cancelSpeech();               // el usuario envió algo nuevo: corta la voz anterior
   const low0 = String(text || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+  if (/\b(actualiza(r|te)?|update|busca(r)? actualizaci[oó]n(es)?|hay (una )?(versi[oó]n nueva|actualizaci[oó]n))\b.*\b(kitsu|te|ti|zorro)?\b/.test(low0) && /kitsu|actualizaci[oó]n|versi[oó]n|actual[ií]zate|update/.test(low0) && !/\b(driver|controlador|windows|juego|programa|app|steam|java|directx|python|node)\b/.test(low0)) {
+    updater.check(); return { done: true, say: 'Reviso GitHub ahora mismo 🔎 Si hay versión nueva verás la barra de descarga e instalación.' };
+  }
   if (DOCK_MEM.test(low0) || /^(cierra|apaga|cerrar|apagar) (el )?ollama$/.test(low0)) {
     const close = /ollama/.test(low0);
     sendBar('bar:busy', true);
@@ -1320,13 +1367,49 @@ const ctx = {
   runAction: runTaskAction
 };
 const watcher = require('./features/watcher')(ctx);
+// ---------- Actualizador con ventana propia ----------
+let upWin = null;
+function openUpdateWindow() {
+  if (upWin && !upWin.isDestroyed()) { if (!upWin.isVisible()) upWin.showInactive(); return upWin; }
+  const area = screen.getPrimaryDisplay().workArea;
+  const W = 500, H = 400;
+  upWin = new BrowserWindow({
+    width: W, height: H, x: area.x + area.width - W - 16, y: area.y + area.height - H - 16,
+    frame: false, transparent: true, resizable: false, show: false, skipTaskbar: false, alwaysOnTop: true, title: 'Kitsu · Actualización',
+    webPreferences: { preload: path.join(__dirname, 'tools-preload.js'), contextIsolation: true, nodeIntegration: false }
+  });
+  upWin.loadFile(path.join(__dirname, 'update.html'));
+  upWin.once('ready-to-show', () => upWin.showInactive());   // no roba el foco de lo que estés haciendo
+  upWin.on('closed', () => { upWin = null; });
+  return upWin;
+}
+function sendUp(st) { if (upWin && !upWin.isDestroyed()) upWin.webContents.send('up:state', { ...st, auto: config.autoRestartUpdate !== false }); }
 const updater = require('./features/updater')({
   notify,
   say: (t) => sendFox('fox:say', t),
   isDev: () => !app.isPackaged,
   version: () => app.getVersion(),
-  beforeQuit: () => { app.isQuitting = true; }
+  beforeQuit: () => { app.isQuitting = true; },
+  getConfig: () => config,
+  saveConfig: () => saveConfig(),
+  userData: () => app.getPath('userData'),
+  // no reiniciar a la fuerza si estás jugando o el agente del modo proyecto está trabajando
+  canAutoRestart: () => !gamingActive && !(project && project.busy && project.busy()),
+  onState: (st) => {
+    if (st.show || ['downloading', 'ready', 'countdown', 'installing', 'error', 'checking', 'uptodate'].includes(st.phase)) {
+      if (!(st.phase === 'downloading' && gamingActive)) openUpdateWindow();
+    }
+    sendUp(st);
+    sendBar('bar:update', st);
+  }
 });
+ipcMain.handle('up:get', () => ({ ...(upPending || updater.getState()), auto: config.autoRestartUpdate !== false }));
+ipcMain.on('up:hide', () => { if (upWin && !upWin.isDestroyed()) upWin.close(); });
+ipcMain.on('up:install', () => updater.installNow());
+ipcMain.on('up:later', () => updater.postpone());
+ipcMain.on('up:check', () => updater.check());
+ipcMain.on('up:auto', (_e, v) => { config.autoRestartUpdate = !!v; saveConfig(); });
+let upPending = null;   // estado "done" tras reiniciar por una actualización
 const adblock = require('./features/adblock')({
   extDir: () => (app.isPackaged ? path.join(process.resourcesPath, 'extension') : path.join(__dirname, '..', 'extension')),
   notify,
@@ -1719,7 +1802,7 @@ ipcMain.on('tl:add', (_e, d) => { if (!d || !Array.isArray(d.files)) return; rem
 ipcMain.on('tl:pick', async (_e, lang) => {
   const r = await dialog.showOpenDialog(tlWin || undefined, {
     title: 'Elige los archivos a traducir', properties: ['openFile', 'multiSelections'],
-    filters: [{ name: 'Documentos e imágenes', extensions: ['docx', 'docm', 'pptx', 'pptm', 'xlsx', 'xlsm', 'pdf', 'png', 'jpg', 'jpeg', 'webp', 'bmp', 'tif', 'tiff', 'gif', 'txt', 'md', 'srt', 'vtt'] }, { name: 'Todos', extensions: ['*'] }]
+    filters: [{ name: 'Documentos e imágenes', extensions: ['docx', 'docm', 'pptx', 'pptm', 'xlsx', 'xlsm', 'pdf', 'png', 'jpg', 'jpeg', 'webp', 'bmp', 'tif', 'tiff', 'gif', 'txt', 'md', 'markdown', 'html', 'htm', 'xhtml', 'epub', 'odt', 'ods', 'odp', 'csv', 'tsv', 'json', 'rst', 'srt', 'vtt'] }, { name: 'Todos', extensions: ['*'] }]
   });
   if (r.canceled) return;
   rememberLang(lang);
@@ -1785,6 +1868,7 @@ async function tuneOllama() {
     const names = inst.map((m) => m.name);
     let main = config.mainModel && names.includes(config.mainModel) ? config.mainModel : T.pickMain(names);
     if (main) { config.mainModel = main; config.ollamaModel = main; config.thinkModel = T.pickThink(names, main) || ''; }
+    if (!config.agentModel || !names.includes(config.agentModel)) config.agentModel = T.pickAgent(names) || '';
     const info = await require('./features/project/hw').probe().catch(() => null);
     const mm = inst.find((m) => m.name === main);
     const pr = T.profile({ vram: info ? info.vram : 0, ram: require('os').totalmem() }, mm ? mm.size : 6.1 * 1024 ** 3);
@@ -2320,8 +2404,11 @@ app.whenReady().then(() => {
   if (config.deskGroups !== false) setTimeout(() => { try { desktopOrg.restore(); } catch {} }, 1500);
   // Buscar actualizaciones desde GitHub (al arrancar y cada 6 h). Solo en la versión instalada.
   if (config.autoUpdate !== false) {
+    // ¿venimos de una actualización? -> tarjeta "¡Kitsu actualizado!" con novedades
+    try { const ju = updater.justUpdated(); if (ju) { upPending = { phase: 'done', version: ju.to, from: ju.from, notes: ju.notes, took: ju.took, current: ju.to }; setTimeout(() => { openUpdateWindow(); setTimeout(() => sendUp(upPending), 600); setTimeout(() => { upPending = null; }, 5000); }, 2500); } } catch {}
     setTimeout(() => { try { updater.checkSilent(); } catch {} }, 8000);
-    setInterval(() => { if (config.autoUpdate !== false) { try { updater.checkSilent(); } catch {} } }, 6 * 60 * 60 * 1000);
+    // revisa GitHub cada 30 min: lo que se publique llega solo, por partes (descarga diferencial)
+    setInterval(() => { if (config.autoUpdate !== false) { try { updater.checkSilent(); } catch {} } }, 30 * 60 * 1000);
   }
 });
 

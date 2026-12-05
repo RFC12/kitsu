@@ -42,6 +42,7 @@ const TOOL_DEFS = {
   gh_prs: ['List pull requests.', S({ state: str('open|closed|merged|all'), limit: int('Max') })],
   gh_pr_view: ['View a pull request.', S({ number: int('PR number') }, ['number'])],
   gh_pr_create: ['Open a pull request for the current branch (asks the user).', S({ title: str('Title'), body: str('Description'), base: str('Base branch'), draft: bool('Draft PR') }, ['title'])],
+  verified_search: ['Search verified databases: Stack Overflow (accepted answers) for programming errors, OpenAlex/Crossref/PubMed/arXiv for scientific facts. Returns sources with DOI, year, citations and abstract. Prefer it over web_search for errors and facts.', S({ query: str('Search query (English works best)') }, ['query'])],
   web_search: ['Search the internet (guides, docs, error messages, how to install a tool). Returns titles, URLs and snippets.', S({ query: str('Search query'), max_results: int('Default 8') }, ['query'])],
   fetch_url: ['Open a web page / docs / README / raw file and return its text.', S({ url: str('http(s) URL'), max_chars: int('Default 12000') }, ['url'])],
   finish: ['Call this when the task is complete (or impossible). Give the user a short summary in their language and how you verified it.', S({ summary: str('What you did / found (in the user\'s language)'), verification: str('Exact command(s) you ran to verify and their exit codes, or why not verified') }, ['summary'])]
@@ -51,7 +52,7 @@ function toolList(ws) {
   const names = Object.keys(TOOL_DEFS).filter((n) => {
     if (/^git_(branch|commit|push)$/.test(n) || n === 'git_status') return ws.isGit;
     if (/^gh_/.test(n)) return ws.isGit && !!ws.ghExe;
-    if (n === 'web_search' || n === 'fetch_url') return !!ws.tools[n];
+    if (n === 'web_search' || n === 'fetch_url' || n === 'verified_search') return !!ws.tools[n];
     return true;
   });
   return names.map((n) => ({ type: 'function', function: { name: n, description: TOOL_DEFS[n][0], parameters: TOOL_DEFS[n][1] } }));

@@ -58,6 +58,9 @@ async function restartOllama(ollamaExe) {
 const MAIN_PREF = [/^qwen3-vl:8b-instruct/, /^qwen3-vl:\d+b-instruct/, /^qwen3-vl:8b/, /^qwen3-vl/, /^qwen2\.5vl:7b/, /^gemma3:12b/, /^qwen3:8b/, /^qwen3/, /^qwen2\.5:7b/];
 /** Variante que razona (para el interruptor «Razonar»). */
 function pickThink(names, main) { const base = String(main || '').replace(/-instruct.*$/, ''); return names.find((n) => n === base || n === base + '-thinking') || names.find((n) => /^qwen3-vl:\d+b(-thinking)?$/.test(n)) || ''; }
+/** Modelo pesado para el agente de programación (Qwen4 MoE si está instalado). */
+const AGENT_PREF = [/^qwen4:35b-a3b/, /qwen4-35b-a3b/i, /^qwen4/, /qwen3-coder:30b/, /glm-4\.\d+-flash/, /gpt-oss:20b/];
+function pickAgent(names) { for (const re of AGENT_PREF) { const n = names.find((x) => re.test(x)); if (n) return n; } return ''; }
 function pickMain(names) { for (const re of MAIN_PREF) { const n = names.find((x) => re.test(x)); if (n) return n; } return ''; }
 
-module.exports = { profile, applyEnv, restartOllama, pickMain, pickThink, MAIN_PREF };
+module.exports = { profile, applyEnv, restartOllama, pickMain, pickThink, pickAgent, MAIN_PREF };

@@ -442,3 +442,17 @@ button.stop { height: 36px; border-radius: 99px; padding: 0 14px; }
 @keyframes shine { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
 .tlcard .tls { display: flex; justify-content: space-between; gap: 10px; font-size: 12px; color: var(--muted); } .tlcard .tlparts { margin-top: 8px; }
 .optpop[hidden], button.send.round[hidden], button.stop[hidden], .icon-btn[hidden] { display: none !important; }
+
+/* Elegir carpeta para el agente */
+.fpick { display: grid; gap: 8px; margin-top: 10px; }
+.fcand { display: flex; align-items: center; gap: 12px; text-align: left; width: 100%; padding: 10px 14px; border-radius: 12px; border: 1px solid var(--line, #2c2c36); background: var(--panel2, #ffffff08); color: inherit; font: inherit; cursor: pointer; transition: border-color .15s, transform .15s, background .15s; }
+.fcand:hover:not(:disabled) { border-color: var(--acc, #ff8a3d); background: #ff8a3d10; transform: translateY(-1px); }
+.fcand:disabled { opacity: .55; cursor: default; }
+.fcand.busy { opacity: 1; border-color: var(--acc, #ff8a3d); }
+.fcand .fi { font-size: 20px; width: 28px; text-align: center; }
+.fcand .fm { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.fcand .fm small { opacity: .65; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fcand .go { font-size: 12px; font-weight: 600; color: var(--acc, #ff8a3d); opacity: 0; transition: opacity .15s; white-space: nowrap; }
+.fcand:hover .go { opacity: 1; }
+.fcand.other { border-style: dashed; }
+.fnote { font-size: 12px; opacity: .6; margin: 8px 2px 0; }

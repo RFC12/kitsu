@@ -21,6 +21,8 @@ contextBridge.exposeInMainWorld('kitsu', {
   onState: on('fox:state'),
   onSay: on('fox:say'),
   onBounce: on('fox:bounce'),
+  onTilt: on('fox:tilt'),
+  onLand: on('fox:land'),
   onTrick: on('fox:trick'),
   onWork: on('fox:work'),
   onActivity: on('fox:activity'),

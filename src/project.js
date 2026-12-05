@@ -158,6 +158,8 @@ function msgHtml(m) {
   const pcSteps = m.pc && m.pc.steps && m.pc.steps.length ? `<details class="pcsteps"><summary>🖥️ Lo que revisé en tu PC (${m.pc.steps.length} ${m.pc.steps.length === 1 ? 'paso' : 'pasos'})</summary><div class="list">${m.pc.steps.map((st) => `<div class="li"><span>${ICON[st.name] || '•'}</span><span class="t">${esc(NAME[st.name] || st.name)} <span class="muted sm">${esc(argLine(st.name, st.args))}</span></span><span class="${st.ok === false ? 'badc' : 'okc'}">${st.ok === false ? '✖' : '✔'}</span></div>`).join('')}</div></details>` : '';
   const engBox = m.engine ? `<div class="engbox">${m.engine.diff ? `<details><summary>± Ver los cambios (diff)</summary><div class="md">${md('```diff\n' + m.engine.diff + '\n```')}</div></details>` : ''}<details><summary>▶ Salida completa de ${esc(m.engine.name)} · código ${esc(m.engine.code)}</summary><div class="englog"><span class="cmd">$ ${esc(m.engine.cmd || '')}</span>\n${esc(m.engine.log || '')}</div></details></div>` : '';
   const filesBox = (m.files || []).length ? `<div class="tfiles">${m.files.map((f) => `<div class="tfile">${f.image ? `<img src="${esc(f.image)}" alt="">` : `<div class="ticon">📄</div>`}<div class="tmeta"><b>${esc(f.name)}</b><span class="muted sm">traducido de ${esc(f.from)}${f.partial ? ` · <b>parcial: ${esc(f.partial)}</b>` : ''}</span><div class="row"><button class="primary" data-lopen="${esc(f.path)}">Abrir</button><button class="ghost" data-lreveal="${esc(f.path)}">Mostrar en la carpeta</button></div></div></div>`).join('')}</div>` : '';
+  const fpick = m.folderPick ? `<div class="fpick" data-text="${esc(m.folderPick.text)}">${(m.folderPick.candidates || []).map((c) => `<button class="fcand" data-folder="${esc(c.folder || '')}" data-repo="${esc(c.repo || '')}"><span class="fi">${c.repo ? '🐙' : /steam|epic|gog/i.test(c.where) ? '🎮' : '📁'}</span><span class="fm"><b>${esc(c.name)}</b><small>${esc(c.folder || c.repo)} · ${esc(c.where)}</small></span><span class="go">Trabajar aquí →</span></button>`).join('')}<button class="fcand other" data-pick="1"><span class="fi">📂</span><span class="fm"><b>Elegir otra carpeta…</b><small>Cualquier carpeta de tus discos</small></span></button></div><p class="fnote">El agente trabaja dentro de esa carpeta sin pedirte permiso para lo rutinario; borrar, salir de la carpeta o publicar siempre te lo pregunta.</p>` : '';
+  if (fpick) return `<div class="msg assistant"><div class="av">${esc(getTheme().avatar || '🦊')}</div><div class="bubble">${head}<div class="md">${md(m.content)}</div>${fpick}</div></div>`;
   const body = filesBox ? `<div class="md">${md(m.content)}</div>` + filesBox : m.engine ? `<div class="md">${md(m.content)}</div>` + engBox : m.report ? reportHtml(m) : pcSteps ? `<div class="md">${md(m.content)}</div>` + pcSteps : dz ? dz + `<div class="md">${md(String(m.content).replace(/```(?:html|svg)\s*\n[\s\S]*?```/i, ''))}</div><details><summary>Ver el código del diseño</summary><div class="md">${md((/```(?:html|svg)\s*\n[\s\S]*?```/i.exec(m.content) || [''])[0])}</div></details>` : `<div class="md">${md(m.content)}</div>`;
   return `<div class="msg assistant"><div class="av">${esc(getTheme().avatar || '🦊')}</div><div class="bubble">${head}${think}${body}</div></div>`;
 }
@@ -331,7 +333,6 @@ async function sendMsg() {
     const d = await call('ensureDefault'); S.projects = await call('projects'); await selectProject(d.id);
   }
   const p = cur();
-  if (S.mode === 'agent' && !cur().folder && !S.attachments.length) { const ok = await uiConfirm('Este proyecto no tiene carpeta', 'El agente necesita una carpeta para leer y editar código. ¿Quieres elegirla ahora? (o cambia a 💬 Chat)', '📂'); if (ok) await pickFolderFor(p); if (!cur().folder) return; }
   input.value = ''; input.style.height = 'auto';
   const atts = S.attachments.slice(); S.attachments = []; renderAttach();
   if (!S.thread) S.thread = { messages: [] };
@@ -425,6 +426,23 @@ async function newProject(withFolder) {
 }
 $('#feed').addEventListener('click', (e) => {
   const s = e.target.closest('.sugg'); if (s) { input.value = s.dataset.text; input.focus(); input.dispatchEvent(new Event('input')); }
+  const fc = e.target.closest('.fcand');
+  if (fc) {
+    const box = fc.closest('.fpick'); const text = box.dataset.text;
+    (async () => {
+      try {
+        let folder = fc.dataset.folder, repo = fc.dataset.repo;
+        if (fc.dataset.pick) { folder = await call('pickFolder'); if (!folder) return; }
+        box.querySelectorAll('button').forEach((b) => { b.disabled = true; }); fc.classList.add('busy');
+        if (repo) toast('Clonando ' + repo + '…');
+        const proj = await call('useFolder', { folder, repo });
+        S.projects = await call('projects'); renderProjects();
+        await selectProject(proj.id); S.tid = null; S.thread = null;
+        setMode('agent'); input.value = text; await sendMsg();
+      } catch (err) { toast(err.message, true); box.querySelectorAll('button').forEach((b) => { b.disabled = false; }); fc.classList.remove('busy'); }
+    })();
+    return;
+  }
   if (e.target.id === 'heroNew') newProject(true);
   if (e.target.id === 'heroChat') newProject(false);
 });

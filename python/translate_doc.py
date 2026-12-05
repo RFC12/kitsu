@@ -194,11 +194,13 @@ A = '{http://schemas.openxmlformats.org/drawingml/2006/main}'
 S = '{http://schemas.openxmlformats.org/spreadsheetml/2006/main}'
 XML_SPACE = '{http://www.w3.org/XML/1998/namespace}space'
 
-_WORD = [dict(parts=r'^word/(document|header\d*|footer\d*|footnotes|endnotes|comments)\.xml$', p=W + 'p', r=W + 'r', t=W + 't', rpr=W + 'rPr')]
-_PPT = [dict(parts=r'^ppt/(slides/slide\d+|notesSlides/notesSlide\d+)\.xml$', p=A + 'p', r=A + 'r', t=A + 't', rpr=A + 'rPr')]
+_WORD = [dict(parts=r'^word/(document|header\d*|footer\d*|footnotes|endnotes|comments)\.xml$', p=W + 'p', r=W + 'r', t=W + 't', rpr=W + 'rPr'),
+         dict(parts=r'^word/(charts/chart\d+|diagrams/data\d+|diagrams/drawing\d+)\.xml$', p=A + 'p', r=A + 'r', t=A + 't', rpr=A + 'rPr')]   # gráficos y SmartArt
+_PPT = [dict(parts=r'^ppt/(slides/slide\d+|notesSlides/notesSlide\d+|charts/chart\d+|diagrams/data\d+|diagrams/drawing\d+)\.xml$', p=A + 'p', r=A + 'r', t=A + 't', rpr=A + 'rPr')]
 _XL = [dict(parts=r'^xl/sharedStrings\.xml$', p=S + 'si', r=S + 'r', t=S + 't', rpr=S + 'rPr'),          # cadenas compartidas
        dict(parts=r'^xl/worksheets/sheet\d+\.xml$', p=S + 'is', r=S + 'r', t=S + 't', rpr=S + 'rPr'),    # texto en linea
-       dict(parts=r'^xl/drawings/drawing\d+\.xml$', p=A + 'p', r=A + 'r', t=A + 't', rpr=A + 'rPr')]      # cuadros de texto
+       dict(parts=r'^xl/(drawings/drawing\d+|charts/chart\d+)\.xml$', p=A + 'p', r=A + 'r', t=A + 't', rpr=A + 'rPr'),      # cuadros de texto y títulos de gráficos
+       dict(parts=r'^xl/(comments\d+|comments/comment\d+)\.xml$', p=S + 'text', r=S + 'r', t=S + 't', rpr=S + 'rPr')]      # comentarios
 OOXML = {'.docx': _WORD, '.docm': _WORD, '.pptx': _PPT, '.pptm': _PPT, '.xlsx': _XL, '.xlsm': _XL}
 
 
@@ -245,7 +247,7 @@ def _paragraphs(root, spec, etree):
     paras = []
     for p in root.iter(spec['p']):
         runs = []                                   # (clave de formato, nodo <t>)
-        if spec['p'] in (S + 'si', S + 'is'):
+        if spec['p'] in (S + 'si', S + 'is', S + 'text'):
             for ch in p:
                 if ch.tag == spec['t']:
                     runs.append(('', ch))
@@ -290,19 +292,92 @@ def do_ooxml(src, dst, ext):
             if found:
                 trees[n] = root
                 paras += found
+    # rótulos de categorías/series que muestran los gráficos (caché de texto del gráfico)
+    C = '{http://schemas.openxmlformats.org/drawingml/2006/chart}'
+    for n in [i.filename for i in zin.infolist() if re.search(r'/charts/chart\d+\.xml$', i.filename)]:
+        root = trees.get(n)
+        if root is None:
+            root = etree.fromstring(zin.read(n))
+        found = [Para([[v]]) for v in root.iter(C + 'v') if v.getparent() is not None and v.getparent().tag == C + 'pt'
+                 and v.getparent().getparent() is not None and v.getparent().getparent().tag == C + 'strCache' and re.search(r'[^\W\d_]', v.text or '')]
+        if found:
+            trees[n] = root; paras += found
+    # nombres de las hojas de Excel (y las fórmulas que los usan)
+    sheet_nodes = []
+    if ext in ('.xlsx', '.xlsm') and 'xl/workbook.xml' in zin.namelist():
+        wb = etree.fromstring(zin.read('xl/workbook.xml'))
+        sheet_nodes = [sh for sh in wb.iter(S + 'sheet') if re.search(r'[^\W\d_]', sh.get('name') or '')]
+        if sheet_nodes:
+            trees['xl/workbook.xml'] = wb
     names = list(trees)
-    out('INFO', '%d bloques de texto en %d partes' % (len(paras), len(names)))
-    tr = translate_all([p.source() for p in paras])
+    out('INFO', '%d bloques de texto en %d partes%s' % (len(paras), len(names), (' · %d hojas' % len(sheet_nodes)) if sheet_nodes else ''))
+    tr = translate_all([p.source() for p in paras] + [sh.get('name') for sh in sheet_nodes])
     for p, t in zip(paras, tr):
         p.apply(t)
+    renames = {}
+    used = set()
+    for sh, t in zip(sheet_nodes, tr[len(paras):]):
+        old = sh.get('name'); new = re.sub(r'[\[\]:*?/\\]', ' ', re.sub(r'</?r\d*>', '', t)).strip()[:31] or old
+        base, k = new, 2
+        while new.lower() in used:
+            new = (base[:28] + ' ' + str(k)); k += 1
+        used.add(new.lower())
+        if new != old:
+            renames[old] = new; sh.set('name', new)
+
+    def fix_refs(txt):
+        for old, new in renames.items():
+            q_new = "'" + new.replace("'", "''") + "'!"
+            txt = txt.replace("'" + old.replace("'", "''") + "'!", q_new)
+            if re.match(r'^[A-Za-z_][\w.]*$', old):
+                txt = re.sub(r"(?<![\w'.])" + re.escape(old) + r'!', q_new.replace('\\', '\\\\'), txt)
+        return txt
+    if renames:
+        out('INFO', 'Hojas renombradas: ' + ', '.join('%s → %s' % kv for kv in list(renames.items())[:6]))
+        for n in list(trees) + [i.filename for i in zin.infolist() if re.match(r'^xl/(worksheets/sheet\d+|charts/chart\d+|pivotCache/pivotCacheDefinition\d+)\.xml$', i.filename)]:
+            root = trees.get(n)
+            if root is None:
+                root = etree.fromstring(zin.read(n))
+            hit = False
+            for el in root.iter():
+                if el.tag in (S + 'f', S + 'definedName', C + 'f') or el.tag.endswith('}worksheetSource'):
+                    if el.text and '!' in el.text:
+                        nt = fix_refs(el.text)
+                        if nt != el.text: el.text = nt; hit = True
+                    if el.get('sheet') in renames:
+                        el.set('sheet', renames[el.get('sheet')]); hit = True
+            if hit: trees[n] = root
+    # imágenes dentro del documento con texto (capturas, rótulos, diagramas): se traducen en su sitio
+    media = {}
+    if os.environ.get('KITSU_TL_IMAGES', '1') != '0':
+        imgs = [i for i in zin.infolist() if re.match(r'^(word|ppt|xl)/media/[^/]+\.(png|jpe?g)$', i.filename, re.I) and i.file_size >= 20000]
+        for k, item in enumerate(imgs[:40]):
+            try:
+                import tempfile
+                from PIL import Image
+                d = tempfile.mkdtemp(prefix='kitsu-tl-')
+                ext_i = os.path.splitext(item.filename)[1].lower()
+                a, b = os.path.join(d, 'in' + ext_i), os.path.join(d, 'out' + ext_i)
+                open(a, 'wb').write(zin.read(item.filename))
+                with Image.open(a) as im:
+                    if im.width < 160 or im.height < 60:
+                        continue
+                out('INFO', 'Imagen %d/%d del documento: buscando texto…' % (k + 1, len(imgs[:40])))
+                do_image(a, b)
+                media[item.filename] = open(b, 'rb').read()
+            except Exception as e:
+                if 'No encontre texto' not in str(e):
+                    out('INFO', 'imagen %s sin traducir: %s' % (os.path.basename(item.filename), str(e)[:80]))
     with zipfile.ZipFile(dst, 'w') as zout:
         for item in zin.infolist():
             data = zin.read(item.filename)
             if item.filename in trees:
                 data = etree.tostring(trees[item.filename], xml_declaration=True, encoding='UTF-8', standalone=True)
+            elif item.filename in media:
+                data = media[item.filename]
             zout.writestr(item, data, compress_type=item.compress_type)
     zin.close()
-    return len(paras)
+    return len(paras) + len(sheet_nodes) + len(media)
 
 
 # ----------------------------------------------------------------------------
@@ -1031,7 +1106,11 @@ def do_text(src, dst):
             continue
     lines = raw.decode(enc).split('\n')
     skip = re.compile(r'^\s*(\d+|\d{1,2}:\d{2}[:.,\d]*\s*-->.*|WEBVTT.*|NOTE.*|```.*|[-=*_#>\s|:]+)\s*$')
-    idx = [i for i, l in enumerate(lines) if l.strip() and not skip.match(l)]
+    fence, code = False, set()
+    for i, l in enumerate(lines):          # bloques de código de Markdown: no se traducen
+        if re.match(r'^\s*(```|~~~)', l): fence = not fence; code.add(i)
+        elif fence or re.match(r'^(    |\t)\S', l) and src.lower().endswith(('.md', '.markdown')): code.add(i)
+    idx = [i for i, l in enumerate(lines) if l.strip() and not skip.match(l) and i not in code]
     srcs = []
     for i in idx:
         m = re.match(r'^(\s*(?:[#>]+\s+|[-*+]\s+|\d+[.)]\s+)?)(.*?)(\r?)$', lines[i])
@@ -1044,8 +1123,282 @@ def do_text(src, dst):
     return len(srcs)
 
 
+# ----------------------------------------------------------------------------
+#  HTML / EPUB / OpenDocument (ODT, ODS, ODP): contenido mixto (texto + etiquetas en línea)
+#  Cada bloque se traduce entero (contexto), conservando negritas/enlaces/estilos con <rN>.
+# ----------------------------------------------------------------------------
+class Slot:
+    __slots__ = ('el', 'attr')
+    def __init__(self, el, attr): self.el, self.attr = el, attr
+    def get(self): return (self.el.text if self.attr == 'text' else self.el.tail) or ''
+    def set(self, v):
+        if self.attr == 'text': self.el.text = v
+        else: self.el.tail = v
+
+
+class MixedPara(Para):
+    """Como Para, pero los 'nodos' son huecos de texto (elem.text / elem.tail) de XML/HTML con contenido mixto."""
+    def __init__(self, groups):
+        self.groups = groups
+        self.texts = [''.join(sl.get() for sl in g) for g in groups]
+
+    def apply(self, translated):
+        live = [i for i, tx in enumerate(self.texts) if tx.strip()]
+        parts = None
+        if len(live) > 1 and tags_ok(self.source(), translated):
+            parts = {}
+            for m in _TAG.finditer(translated):
+                k = int(m.group(1)) - 1
+                parts[k] = parts.get(k, '') + m.group(2)
+        if parts is None:
+            plain = re.sub(r'</?r\d*>?', '', translated)
+            first = max(live, key=lambda i: len(self.texts[i])) if live else 0
+            parts = dict((i, '') for i in range(len(self.groups)))
+            parts[first] = plain
+        for i, g in enumerate(self.groups):
+            if i not in parts or not g:
+                continue
+            orig = self.texts[i]
+            lead = orig[:len(orig) - len(orig.lstrip())]; tail = orig[len(orig.rstrip()):]   # conserva espacios entre etiquetas
+            g[0].set(lead + parts[i].strip() + tail if parts[i].strip() else parts[i])
+            for extra in g[1:]:
+                extra.set('')
+
+
+def _local(tag):
+    return tag.split('}')[-1].lower() if isinstance(tag, str) else ''
+
+
+def _mixed_blocks(root, is_block, skip, inline_key):
+    """Recorre el árbol: cada elemento-bloque sin bloques dentro (o con texto propio) es un párrafo."""
+    paras = []
+
+    def collect(blk):
+        slots = []   # (clave de formato, Slot)
+
+        def walk(el, key):
+            if el.text:
+                slots.append((key, Slot(el, 'text')))
+            for ch in el:
+                if not isinstance(ch.tag, str):     # comentario / instrucción
+                    if ch.tail: slots.append((key, Slot(ch, 'tail')))
+                    continue
+                lt = _local(ch.tag)
+                if lt in skip:
+                    pass
+                elif is_block(ch):
+                    collect(ch)                     # bloque anidado: párrafo aparte
+                else:
+                    walk(ch, inline_key(ch))
+                if ch.tail:
+                    slots.append((key, Slot(ch, 'tail')))
+        walk(blk, '')
+        groups, last = [], None
+        for key, sl in slots:
+            if groups and key == last: groups[-1].append(sl)
+            else: groups.append([sl]); last = key
+        mp = MixedPara(groups)
+        if re.search(r'[^\W\d_]', ''.join(mp.texts)):
+            paras.append(mp)
+
+    def visit(el):
+        for ch in el:
+            if not isinstance(ch.tag, str) or _local(ch.tag) in skip:
+                continue
+            if is_block(ch):
+                collect(ch)
+            else:
+                visit(ch)
+    visit(root)
+    return paras
+
+
+_HTML_BLOCK = set('p h1 h2 h3 h4 h5 h6 li dt dd td th caption figcaption blockquote pre title button label legend summary option div section article aside header footer nav main address'.split())
+_HTML_SKIP = set('script style code kbd samp var svg math noscript template'.split())
+
+
+class AttrPara(Para):
+    def __init__(self, el, attr):
+        self.el, self.attr = el, attr
+        self.groups = [[None]]; self.texts = [el.get(attr) or '']
+    def source(self): return self.texts[0]
+    def apply(self, translated): self.el.set(self.attr, re.sub(r'</?r\d*>', '', translated).strip())
+
+
+def _html_paras(root):
+    def is_block(el):
+        lt = _local(el.tag)
+        if lt == 'div' or lt in ('section', 'article', 'aside', 'header', 'footer', 'nav', 'main'):
+            # un div solo cuenta como bloque si tiene texto propio (si no, se baja a sus hijos)
+            return bool((el.text or '').strip()) or any((c.tail or '').strip() for c in el)
+        return lt in _HTML_BLOCK
+    paras = _mixed_blocks(root, is_block, _HTML_SKIP, lambda ch: _local(ch.tag) + '|' + (ch.get('class') or '') + '|' + (ch.get('href') or '')[:40])
+    for el in root.iter():
+        if not isinstance(el.tag, str):
+            continue
+        for a in ('alt', 'title', 'placeholder', 'aria-label'):
+            if re.search(r'[^\W\d_]{2}', el.get(a) or ''):
+                paras.append(AttrPara(el, a))
+        if _local(el.tag) == 'meta' and (el.get('name') or '').lower() in ('description', 'keywords') and el.get('content'):
+            paras.append(AttrPara(el, 'content'))
+        if _local(el.tag) == 'input' and (el.get('type') or '').lower() in ('submit', 'button') and el.get('value'):
+            paras.append(AttrPara(el, 'value'))
+    return paras
+
+
+def _html_lang(root):
+    for el in root.iter():
+        if isinstance(el.tag, str) and _local(el.tag) == 'html':
+            el.set('lang', (TARGET_CODE or 'es')); break
+
+
+TARGET_CODE = ''
+
+
+def do_html(src, dst):
+    from lxml import etree, html as lhtml
+    raw = open(src, 'rb').read()
+    xhtml = raw.lstrip()[:200].lower().startswith(b'<?xml') or src.lower().endswith('.xhtml')
+    if xhtml:
+        root = etree.fromstring(raw, etree.XMLParser(recover=True, resolve_entities=False))
+    else:
+        root = lhtml.document_fromstring(raw)
+    paras = _html_paras(root)
+    out('INFO', '%d bloques de texto en la página' % len(paras))
+    tr = translate_all([p.source() for p in paras])
+    for p, t in zip(paras, tr): p.apply(t)
+    _html_lang(root)
+    if xhtml:
+        data = etree.tostring(root, xml_declaration=True, encoding='UTF-8')
+    else:
+        doctype = root.getroottree().docinfo.doctype or '<!DOCTYPE html>'
+        data = lhtml.tostring(root, encoding='UTF-8', doctype=doctype)
+    open(dst, 'wb').write(data)
+    return len(paras)
+
+
+def do_epub(src, dst):
+    from lxml import etree
+    zin = zipfile.ZipFile(src)
+    docs = {}
+    allp = []
+    for it in zin.infolist():
+        if re.search(r'\.(x?html?|ncx)$', it.filename, re.I) or it.filename.endswith('.opf'):
+            try:
+                root = etree.fromstring(zin.read(it.filename), etree.XMLParser(recover=True, resolve_entities=False))
+            except Exception:
+                continue
+            if it.filename.endswith('.opf'):
+                DC = '{http://purl.org/dc/elements/1.1/}'
+                ps = [MixedPara([[Slot(el, 'text')]]) for el in root.iter(DC + 'title', DC + 'description', DC + 'subject') if (el.text or '').strip()]
+                for el in root.iter(DC + 'language'): el.text = TARGET_CODE or el.text
+            elif it.filename.lower().endswith('.ncx'):
+                ps = [MixedPara([[Slot(el, 'text')]]) for el in root.iter('{http://www.daisy.org/z3986/2005/ncx/}text') if (el.text or '').strip()]
+            else:
+                ps = _html_paras(root)
+            if ps or it.filename.endswith('.opf'):
+                docs[it.filename] = root; allp += ps
+    out('INFO', '%d bloques de texto en %d capítulos/archivos del libro' % (len(allp), len(docs)))
+    tr = translate_all([p.source() for p in allp])
+    for p, t in zip(allp, tr): p.apply(t)
+    with zipfile.ZipFile(dst, 'w') as zout:
+        for it in zin.infolist():
+            data = zin.read(it.filename)
+            if it.filename in docs:
+                data = etree.tostring(docs[it.filename], xml_declaration=True, encoding='UTF-8')
+            zout.writestr(it, data, compress_type=zipfile.ZIP_STORED if it.filename == 'mimetype' else it.compress_type)
+    return len(allp)
+
+
+def do_odf(src, dst):
+    from lxml import etree
+    T = '{urn:oasis:names:tc:opendocument:xmlns:text:1.0}'
+    zin = zipfile.ZipFile(src)
+    trees, allp = {}, []
+    BLOCK = {'p', 'h'}
+    for n in ('content.xml', 'styles.xml', 'meta.xml'):
+        if n not in zin.namelist():
+            continue
+        root = etree.fromstring(zin.read(n))
+        if n == 'meta.xml':
+            DC = '{http://purl.org/dc/elements/1.1/}'
+            ps = [MixedPara([[Slot(el, 'text')]]) for el in root.iter(DC + 'title', DC + 'description', DC + 'subject') if (el.text or '').strip()]
+        else:
+            ps = _mixed_blocks(root, lambda el: el.tag in (T + 'p', T + 'h'), {'tracked-changes', 'bookmark', 'bookmark-start', 'bookmark-end', 'soft-page-break', 'sequence-decls', 'variable-decls', 'user-field-decls'},
+                               lambda ch: _local(ch.tag) + '|' + (ch.get(T + 'style-name') or '') + '|' + (ch.get('{http://www.w3.org/1999/xlink}href') or '')[:40])
+        if ps:
+            trees[n] = root; allp += ps
+    out('INFO', '%d bloques de texto' % len(allp))
+    tr = translate_all([p.source() for p in allp])
+    for p, t in zip(allp, tr): p.apply(t)
+    with zipfile.ZipFile(dst, 'w') as zout:
+        for it in zin.infolist():
+            data = zin.read(it.filename)
+            if it.filename in trees:
+                data = etree.tostring(trees[it.filename], xml_declaration=True, encoding='UTF-8')
+            zout.writestr(it, data, compress_type=zipfile.ZIP_STORED if it.filename == 'mimetype' else it.compress_type)
+    return len(allp)
+
+
+_SKIPVAL = re.compile(r'^\s*([-+]?[\d.,%$€£\s:/]+|https?://\S+|[\w.+-]+@[\w-]+\.[\w.]+|[A-Za-z]:\\\S*|/\S+|#[0-9a-fA-F]{3,8}|true|false|null|[A-Z0-9_]{2,}|[a-z0-9]+([_.-][a-z0-9]+)+|[a-z]+[A-Z]\w*)\s*$')
+
+
+def _worth(v):
+    return isinstance(v, str) and re.search(r'[^\W\d_]{2}', v) and not _SKIPVAL.match(v)
+
+
+def do_csv(src, dst):
+    import csv
+    raw = open(src, 'rb').read()
+    enc = 'utf-8-sig' if raw.startswith(b'\xef\xbb\xbf') else 'utf-8'
+    try: txt = raw.decode(enc)
+    except UnicodeDecodeError: enc = 'cp1252'; txt = raw.decode(enc)
+    try: dialect = csv.Sniffer().sniff(txt[:5000], delimiters=',;\t|')
+    except Exception: dialect = csv.excel
+    rows = list(csv.reader(io.StringIO(txt), dialect))
+    cells = [(i, j) for i, r in enumerate(rows) for j, v in enumerate(r) if _worth(v)]
+    out('INFO', '%d celdas con texto' % len(cells))
+    tr = translate_all([rows[i][j] for i, j in cells])
+    for (i, j), t in zip(cells, tr): rows[i][j] = re.sub(r'</?r\d*>', '', t)
+    buf = io.StringIO(); csv.writer(buf, dialect, lineterminator='\r\n' if '\r\n' in txt[:2000] else '\n').writerows(rows)
+    open(dst, 'wb').write(buf.getvalue().encode(enc))
+    return len(cells)
+
+
+def do_json(src, dst):
+    import json
+    raw = open(src, 'rb').read().decode('utf-8-sig')
+    data = json.loads(raw)
+    refs = []
+
+    def walk(o, key=None):
+        if isinstance(o, dict):
+            for k, v in o.items():
+                if isinstance(v, str):
+                    if _worth(v) and not re.search(r'(^|_)(id|key|url|uri|path|file|icon|color|type|code|slug|email|href|src|class|lang|locale)$', str(k), re.I): refs.append((o, k))
+                else: walk(v, k)
+        elif isinstance(o, list):
+            for i, v in enumerate(o):
+                if isinstance(v, str):
+                    if _worth(v): refs.append((o, i))
+                else: walk(v, key)
+    walk(data)
+    out('INFO', '%d textos en el JSON (las claves no se tocan)' % len(refs))
+    tr = translate_all([c[k] for c, k in refs])
+    for (c, k), t in zip(refs, tr):
+        orig = c[k]; t = re.sub(r'</?r\d*>', '', t)
+        # conserva marcadores de plantillas: {name}, {{x}}, %s, %d, :count, $1
+        ph = re.findall(r'\{\{?\s*\w+\s*\}?\}|%\(?\w*\)?[sdif]|:\w+|\$\d', orig)
+        if all(x in t for x in ph): c[k] = t
+    indent = 2
+    m = re.search(r'\n( +|\t)"', raw)
+    if m: indent = m.group(1) if m.group(1) == '\t' else len(m.group(1))
+    open(dst, 'w', encoding='utf-8').write(json.dumps(data, ensure_ascii=False, indent=indent) + ('\n' if raw.endswith('\n') else ''))
+    return len(refs)
+
+
 IMG = ('.png', '.jpg', '.jpeg', '.webp', '.bmp', '.tif', '.tiff', '.gif')
-TXT = ('.txt', '.md', '.srt', '.vtt', '.log')
+TXT = ('.txt', '.md', '.markdown', '.srt', '.vtt', '.log', '.rst', '.adoc')
 
 
 def main():
@@ -1053,6 +1406,8 @@ def main():
     if len(sys.argv) < 4:
         out('ERR', 'uso: translate_doc.py <entrada> <idioma> <salida> [modelo]'); return 2
     src, TARGET, dst = sys.argv[1], sys.argv[2], sys.argv[3]
+    global TARGET_CODE
+    TARGET_CODE = {'english': 'en', 'spanish': 'es', 'español': 'es', 'portuguese': 'pt', 'french': 'fr', 'german': 'de', 'italian': 'it', 'japanese': 'ja', 'chinese': 'zh', 'korean': 'ko', 'russian': 'ru'}.get(TARGET.strip().lower().split(' ')[0], '')
     if len(sys.argv) > 4 and sys.argv[4]:
         MODEL = sys.argv[4]
     ext = os.path.splitext(src)[1].lower()
@@ -1064,6 +1419,11 @@ def main():
         elif ext == '.pdf': n = do_pdf(src, dst)
         elif ext in IMG: n = do_image(src, dst)
         elif ext in TXT: n = do_text(src, dst)
+        elif ext in ('.html', '.htm', '.xhtml'): n = do_html(src, dst)
+        elif ext == '.epub': n = do_epub(src, dst)
+        elif ext in ('.odt', '.ods', '.odp', '.odg'): n = do_odf(src, dst)
+        elif ext in ('.csv', '.tsv'): n = do_csv(src, dst)
+        elif ext == '.json': n = do_json(src, dst)
         elif ext in ('.doc', '.xls', '.ppt'):
             raise RuntimeError('Formato antiguo (%s): abrelo y guardalo como %sx para traducirlo' % (ext, ext))
         else:

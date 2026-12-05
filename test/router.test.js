@@ -84,3 +84,28 @@ test('agente: limpia restos del protocolo en el resumen', () => {
   const fn = new Function(/function cleanSummary[\s\S]*?\r?\n}\r?\n/.exec(src)[0] + 'return cleanSummary;')();
   assert.strictEqual(fn('Finish.summary: Son las 5.\n\nFinish.verification: system_info'), 'Son las 5.');
 });
+
+test('agente sin carpeta: pide elegir carpeta para juegos/apps/ports', () => {
+  const r = require('../src/features/project/router.js');
+  assert.equal(r.classify('optimiza el port de zelda que tengo', {}).needFolder, true);
+  assert.equal(r.classify('arregla mi app de facturas', {}).route, 'agent');
+  assert.equal(r.classify('parchea F:\\Juegos\\Celeste para que corra a 60', {}).route, 'agent');
+  assert.equal(r.classify('optimiza mi pc', {}).route, 'pc');
+  assert.equal(r.classify('optimiza el juego', { hasFolder: true }).route, 'agent');
+});
+
+test('Qwen4 como modelo de programación', () => {
+  const r = require('../src/features/project/router.js');
+  const inst = [{ name: 'qwen3-vl:8b-instruct', size: 6e9, tools: true, vision: true }, { name: 'qwen4:35b-a3b-q2', size: 27e9, tools: true }];
+  const o = { preferred: 'qwen3-vl:8b-instruct', agentModel: 'qwen4:35b-a3b-q2' };
+  assert.equal(r.chooseModel({ route: 'agent', kind: 'code' }, inst, o).model, 'qwen4:35b-a3b-q2');
+  assert.equal(r.chooseModel({ route: 'chat', kind: 'general' }, inst, o).model, 'qwen3-vl:8b-instruct');
+  assert.equal(r.chooseModel({ route: 'vision', kind: 'vision' }, inst, o).model, 'qwen3-vl:8b-instruct');
+  const T = require('../src/features/ollama-tune.js');
+  assert.equal(T.pickAgent(['qwen3-vl:8b', 'qwen4:35b-a3b-q2']), 'qwen4:35b-a3b-q2');
+});
+
+test('finder: rutas escritas y palabras clave', () => {
+  const f = require('../src/features/project/finder.js');
+  assert.deepEqual(f.tokens('arregla mi app kitsu').words, ['kitsu']);
+});
