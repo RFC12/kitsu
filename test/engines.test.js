@@ -62,7 +62,7 @@ test('almacenamiento: escanea, encuentra pesados y duplicados idénticos (no sol
   const r = await S.scan(dir, {});
   assert.strictEqual(r.files, 3);
   assert.ok(r.big[0].s >= 2 * 1024 * 1024);
-  const d = await S.duplicates(r.dupCands);
+  const d = await S.duplicates(r.dupCands, { includeSystem: true });   // la carpeta temporal de Windows está en AppData (excluida por defecto)
   assert.strictEqual(d.length, 1);
   assert.strictEqual(d[0].files.length, 2);
   assert.ok(!d[0].files.some((x) => /otro/.test(x.f)), 'mismo tamaño pero distinto contenido no es duplicado');
