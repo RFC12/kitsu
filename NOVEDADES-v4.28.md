@@ -1,3 +1,9 @@
+# Kitsu v4.28.1 — Pegar (Ctrl+V) y arrastrar
+
+- Ctrl+V pega capturas, imágenes copiadas del navegador y archivos copiados en el Explorador.
+- Arrastra documentos e imágenes a cualquier parte de la ventana (también desde una web); cada adjunto muestra su miniatura.
+- Las imágenes pegadas se guardan en `Imágenes\Kitsu\Pegadas`, y ahí aparecen también sus traducciones.
+
 # Kitsu v4.28.0 — Agentes de programación, qwen3-vl afinado, traducción con diseño y modo objetivo
 
 ## 🧠 Un modelo para todo, sin bajones

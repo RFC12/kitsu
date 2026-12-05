@@ -542,6 +542,26 @@ module.exports = function createProject(ctx) {
     ensureDefault: () => { let p = store.list().find((x) => x.isDefault); if (!p) { p = store.create({ name: 'Chat rápido' }); p = store.update(p.id, { isDefault: true }); } return p; },
     installTool: ({ which: w }) => installTool(w),
     engines: () => engines.detect(),
+    // Pegar / soltar: imágenes en memoria (capturas, imágenes copiadas del navegador) → archivo real en Imágenes\Kitsu\Pegadas
+    saveTemp: ({ name, b64 }) => {
+      const buf = Buffer.from(String(b64 || ''), 'base64'); if (!buf.length) throw new Error('Imagen vacía'); if (buf.length > 60 * 1024 * 1024) throw new Error('Archivo demasiado grande (máx. 60 MB)');
+      const dir = path.join(os.homedir(), 'Pictures', 'Kitsu', 'Pegadas'); fs.mkdirSync(dir, { recursive: true });
+      const safe = String(name || 'imagen.png').replace(/[\\/:*?"<>|]+/g, '_').slice(-80);
+      const stamp = new Date().toISOString().replace(/[:T]/g, '-').slice(0, 19);
+      const f = path.join(dir, /^(image|imagen|blob)(\.\w+)?$/i.test(safe) || !/\.\w{2,5}$/.test(safe) ? `Pegada ${stamp}${(/\.\w{2,5}$/.exec(safe) || ['.png'])[0]}` : safe);
+      fs.writeFileSync(f, buf); return f;
+    },
+    pasteClipboard: () => (ctx.readClipboard ? ctx.readClipboard() : { files: [] }),
+    downloadImage: async ({ url }) => {
+      if (!/^https?:\/\//i.test(url || '')) throw new Error('Enlace no válido');
+      const r = await fetch(url, { signal: AbortSignal.timeout(30000), headers: { 'User-Agent': 'Mozilla/5.0 Kitsu' } });
+      const type = r.headers.get('content-type') || ''; if (!r.ok || !/^image\//.test(type)) throw new Error('El enlace no es una imagen');
+      const buf = Buffer.from(await r.arrayBuffer()); if (buf.length > 40 * 1024 * 1024) throw new Error('Imagen demasiado grande');
+      const ext = '.' + (type.split('/')[1] || 'png').replace('jpeg', 'jpg').replace(/[^a-z0-9]/g, '').slice(0, 5);
+      const base = decodeURIComponent((new URL(url).pathname.split('/').pop() || 'imagen')).replace(/\.\w+$/, '').replace(/[^\w\- ]+/g, '_').slice(0, 60) || 'imagen';
+      return api.saveTemp({ name: base + ext, b64: buf.toString('base64') });
+    },
+    thumb: ({ file }) => { try { const f = String(file || ''); if (!/\.(png|jpe?g|webp|gif|bmp)$/i.test(f)) return ''; const st = fs.statSync(f); if (st.size > 12 * 1024 * 1024) return ''; return 'data:image/' + path.extname(f).slice(1).toLowerCase().replace('jpg', 'jpeg') + ';base64,' + fs.readFileSync(f).toString('base64'); } catch (e) { return ''; } },
     openLocal: ({ file, reveal }) => { const f = path.resolve(String(file || '')); if (!produced.has(f) && !/ \[[A-Z]{2}\]( \(\d+\))?\.\w+$/.test(f)) throw new Error('Archivo no permitido'); if (reveal && ctx.showItem) ctx.showItem(f); else ctx.openPath(f); return true; },
     engineInstall: async ({ id }) => {
       const E = engines.ENGINES[id]; if (!E || id === 'kitsu') throw new Error('Motor desconocido');

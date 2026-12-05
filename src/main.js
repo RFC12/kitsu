@@ -1326,6 +1326,21 @@ const project = require('./features/project')({
   saveFile: async (name) => { const r = await dialog.showSaveDialog(pjWin && !pjWin.isDestroyed() ? pjWin : undefined, { title: 'Guardar diseño', defaultPath: path.join(app.getPath('documents'), name), filters: [{ name: 'Página HTML', extensions: ['html'] }] }); return r.canceled ? '' : r.filePath; },
   notify, say: (t) => sendFox('fox:say', t),
   translateFile: (f, lang, o) => translate.translateFile(f, lang, o),
+  // Ctrl+V: archivos copiados en el Explorador (CF_HDROP → FileNameW) o una imagen copiada
+  readClipboard: () => {
+    const { clipboard } = require('electron');
+    let files = [];
+    try { const raw = clipboard.readBuffer('FileNameW'); if (raw && raw.length) files = raw.toString('ucs2').split('\0').map((s) => s.trim()).filter((s) => s && fs.existsSync(s)); } catch (e) {}
+    if (!files.length) { try { const fmt = clipboard.availableFormats(); if (fmt.some((f) => /uri-list/.test(f))) files = clipboard.read('text/uri-list').split(/\r?\n/).filter((u) => /^file:/.test(u)).map((u) => decodeURIComponent(u.replace(/^file:\/\/\/?/, '')).replace(/\//g, '\\')).filter((s) => fs.existsSync(s)); } catch (e) {} }
+    if (!files.length && process.platform === 'win32') {
+      // CF_HDROP (lo que pone el Explorador con Ctrl+C, aunque no traiga FileNameW): lo lee PowerShell en modo STA
+      try { const out = require('child_process').execFileSync('powershell.exe', ['-NoProfile', '-STA', '-NonInteractive', '-Command', '[Console]::OutputEncoding=[Text.Encoding]::UTF8; Get-Clipboard -Format FileDropList | ForEach-Object { $_.FullName }'], { windowsHide: true, encoding: 'utf8', timeout: 8000 }); files = out.split(/\r?\n/).map((x) => x.trim()).filter((x) => x && fs.existsSync(x)); } catch (e) {}
+    }
+    if (files.length) return { files };
+    const img = clipboard.readImage();
+    if (img && !img.isEmpty()) return { image: img.toPNG().toString('base64') };
+    return { files: [] };
+  },
   pythonExe: () => (config.whisperPython && fs.existsSync(config.whisperPython)) ? config.whisperPython : path.join(require('os').homedir(), 'kitsu-tools', 'wvenv', 'Scripts', 'python.exe')
 });
 // ================= Asistente de instalación (componentes, discos y requisitos) =================
@@ -1360,6 +1375,8 @@ function openProject(task) {
   pjWin = toolWindow('project.html', 'Kitsu · Modo Proyecto', 1380, 880, '#0c0e13');
   pjWin.setMinimumSize(980, 620);
   pjWin.on('closed', () => { pjWin = null; });
+  // Un archivo soltado fuera de la zona de adjuntos nunca debe abrirse dentro de la ventana
+  pjWin.webContents.on('will-navigate', (e, url) => { if (!/project\.html/.test(url)) e.preventDefault(); });
   ensureOllama();
 }
 ipcMain.handle('pj:call', async (_e, req) => {
@@ -1400,6 +1417,31 @@ async function runSmoke() {
     openProject();
     pjWin.setPosition(-3000, -3000);
     await new Promise((r) => setTimeout(r, 9000));
+    if (process.env.KITSU_SMOKE === 'attach') {
+      // 1) Ctrl+V de una imagen en memoria (como una captura o una imagen copiada del navegador)
+      res.paste = await pjWin.webContents.executeJavaScript(`(async () => {
+        const c = document.createElement('canvas'); c.width = 120; c.height = 60; const g = c.getContext('2d'); g.fillStyle = '#ff8a3d'; g.fillRect(0, 0, 120, 60); g.fillStyle = '#000'; g.font = '20px sans-serif'; g.fillText('Hello', 20, 38);
+        const blob = await new Promise((r) => c.toBlob(r, 'image/png'));
+        const dt = new DataTransfer(); dt.items.add(new File([blob], 'image.png', { type: 'image/png' }));
+        const ev = new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }); document.querySelector('#input').focus(); document.querySelector('#input').dispatchEvent(ev);
+        await new Promise((r) => setTimeout(r, 1500));
+        return { chips: document.querySelectorAll('#attachRow .att').length, thumbs: document.querySelectorAll('#attachRow .att img').length, names: [...document.querySelectorAll('#attachRow .an')].map((x) => x.innerText) };
+      })()`);
+      // 2) Soltar un archivo (evento drop en otra zona de la ventana)
+      res.drop = await pjWin.webContents.executeJavaScript(`(async () => {
+        const dt = new DataTransfer(); dt.items.add(new File(['Hola, esto es un documento de prueba.'], 'notas.txt', { type: 'text/plain' }));
+        const tgt = document.querySelector('.side') || document.body;
+        tgt.dispatchEvent(new DragEvent('dragenter', { dataTransfer: dt, bubbles: true, cancelable: true }));
+        const veil = document.querySelector('#dropVeil').classList.contains('on');
+        tgt.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
+        await new Promise((r) => setTimeout(r, 1500));
+        return { veil, chips: document.querySelectorAll('#attachRow .att').length, names: [...document.querySelectorAll('#attachRow .an')].map((x) => x.innerText) };
+      })()`);
+      // 3) Ctrl+V de un archivo copiado en el Explorador (portapapeles de Windows)
+      const pc = await project.call('pasteClipboard'); res.explorer = pc.files ? { files: pc.files } : { image: !!pc.image };
+      fs.writeFileSync(path.join(out, 'adjuntos.png'), (await pjWin.webContents.capturePage()).toPNG());
+      res.ok = res.paste.thumbs >= 1 && res.drop.chips >= 2; fs.writeFileSync(path.join(out, 'resultado.json'), JSON.stringify(res, null, 2)); app.exit(0); return;
+    }
     res.ui = await pjWin.webContents.executeJavaScript(`({ title: document.title, projects: document.querySelectorAll('.pitem').length, models: [...document.querySelectorAll('#modelSel option')].map(o => o.value), hw: document.querySelector('#hwMini').innerText, ollama: document.querySelector('#ollamaState').className, pill: document.querySelector('#runpillText').innerText, errors: document.querySelector('#toast').hidden ? '' : document.querySelector('#toast').innerText })`);
     const img = await pjWin.webContents.capturePage();
     fs.writeFileSync(path.join(out, 'proyecto.png'), img.toPNG());

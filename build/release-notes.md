@@ -12,6 +12,7 @@
 > Los archivos con número de versión (`Kitsu-Instalador-X.Y.Z.exe`, `latest.yml`, `.blockmap`) los usa el actualizador automático.
 
 ## ✨ Novedades
+- **📋 Pegar y arrastrar, como en el navegador**: **Ctrl+V** pega capturas, imágenes copiadas de una web y archivos copiados en el Explorador. Puedes **arrastrar documentos e imágenes a cualquier parte de la ventana**, también imágenes arrastradas desde el navegador. Cada adjunto muestra su miniatura.
 - **🧠 qwen3-vl:8b como modelo principal, afinado para tu PC**: un solo modelo que ve imágenes, usa herramientas y responde al instante. Kitsu calcula un **contexto único** según tu GPU (sin recargas entre funciones), activa flash attention y caché KV en q8, deja **una sola IA cargada** y la **precarga** al abrir Kitsu y al salir de un juego. Usa la variante *instruct*, que responde directo, y la variante que razona solo con «Razonar».
 - **🤖 Motores de agente intercambiables**: **Kitsu Agente, OpenCode, Aider y Cline (VS Code)**, todos gratis y con tus modelos de Ollama. Se instalan con un clic, se eligen en el modo 🤖 Agente o se abren en terminal / VS Code. Si un motor externo no lo logra, Kitsu Agente termina la tarea.
 - **🌍 Traducir fotos y documentos conservando el diseño**: adjunta un Word, Excel, PowerPoint, PDF o imagen y pide «tradúcelo al inglés». Recibes el archivo nuevo con el mismo diseño; el original no se toca. Las imágenes en idiomas sin OCR de Windows (japonés, coreano, ruso…) se leen con el modelo de visión.

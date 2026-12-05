@@ -277,12 +277,12 @@ function uiConfirm(title, detail, icon = '⚠️') {
 }
 
 // ---------------- Composer ----------------
-function setMode(m) { S.mode = m; $$('#modeSeg button').forEach((b) => b.classList.toggle('on', b.dataset.mode === m)); $('#revWrap').style.display = m !== 'chat' && ($('#engineSel').value || 'kitsu') === 'kitsu' ? '' : 'none'; $('#engWrap').style.display = m !== 'chat' ? '' : 'none'; $('#webChk') && ($('#webWrap').style.display = m !== 'agent' ? '' : 'none'); $('#input').placeholder = m === 'auto' ? 'Pide lo que quieras: Kitsu decide si analizar tu documento, buscar en internet, responder o trabajar en tu proyecto, y elige el mejor modelo…' : m === 'agent' ? 'Pide una tarea sobre tu proyecto: «Encuentra por qué falla esta prueba, corrige el problema y enséñame cómo verificaste el arreglo»…' : 'Escribe, pega texto, adjunta documentos o imágenes… (Kitsu Chat, 100 % local)'; updatePill(); }
+function setMode(m) { S.mode = m; $$('#modeSeg button').forEach((b) => b.classList.toggle('on', b.dataset.mode === m)); $('#revWrap').style.display = m !== 'chat' && ($('#engineSel').value || 'kitsu') === 'kitsu' ? '' : 'none'; $('#engWrap').style.display = m !== 'chat' ? '' : 'none'; $('#webChk') && ($('#webWrap').style.display = m !== 'agent' ? '' : 'none'); $('#input').placeholder = m === 'auto' ? 'Pide lo que quieras: Kitsu decide qué hacer y elige el mejor modelo… (arrastra archivos aquí o pega imágenes con Ctrl+V)' : m === 'agent' ? 'Pide una tarea sobre tu proyecto: «Encuentra por qué falla esta prueba, corrige el problema y enséñame cómo verificaste el arreglo»…' : 'Escribe, arrastra documentos o pega imágenes con Ctrl+V… (Kitsu Chat, 100 % local)'; updatePill(); }
 $$('#modeSeg button').forEach((b) => b.addEventListener('click', () => setMode(b.dataset.mode)));
 (function addWebToggle() { const l = document.createElement('label'); l.className = 'toggle'; l.id = 'webWrap'; l.title = 'Buscar en internet y usar las páginas como fuentes (la IA sigue siendo local)'; l.innerHTML = '<input type="checkbox" id="webChk"><span>🌐 Web</span>'; $('#thinkChk').parentElement.after(l); l.style.display = 'none'; })();
-function renderAttach() { $('#attachRow').innerHTML = S.attachments.map((f, i) => `<span class="att">📎 ${esc(f.split(/[\\/]/).pop())}<button data-i="${i}">✕</button></span>`).join(''); }
+function renderAttach() { $('#attachRow').innerHTML = S.attachments.map((f, i) => { const t = THUMBS.get(f); return `<span class="att ${t ? 'img' : ''}" title="${esc(f)}">${t ? `<img src="${esc(t)}" alt="">` : '📎'} <span class="an">${esc(f.split(/[\\/]/).pop())}</span><button data-i="${i}" title="Quitar">✕</button></span>`; }).join(''); }
 $('#attachRow').addEventListener('click', (e) => { const b = e.target.closest('button[data-i]'); if (b) { S.attachments.splice(+b.dataset.i, 1); renderAttach(); } });
-$('#attachBtn').addEventListener('click', async () => { const fs = await call('pickFiles'); S.attachments.push(...fs); renderAttach(); });
+$('#attachBtn').addEventListener('click', async () => { const fs = await call('pickFiles'); fs.forEach((f) => addAttachment(f)); });
 const input = $('#input');
 input.addEventListener('input', () => { input.style.height = 'auto'; input.style.height = Math.min(240, input.scrollHeight) + 'px'; });
 input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMsg(); } });
@@ -307,12 +307,69 @@ async function sendMsg() {
     S.tid = r.threadId; renderThreads();
   } catch (e) { toast(e.message, true); S.thread.messages.pop(); renderFeed(); input.value = text; }
 }
-// Arrastrar y soltar archivos
-const work = $('#pane-work');
-work.addEventListener('dragover', (e) => { e.preventDefault(); $('#dropVeil').classList.add('on'); });
-work.addEventListener('dragleave', (e) => { if (!work.contains(e.relatedTarget)) $('#dropVeil').classList.remove('on'); });
-work.addEventListener('drop', (e) => { e.preventDefault(); $('#dropVeil').classList.remove('on'); for (const f of e.dataTransfer.files) { const p = K.pathFor(f); if (p) S.attachments.push(p); } renderAttach(); });
-
+// ---------------- Adjuntar: arrastrar y soltar, Ctrl+V y miniaturas ----------------
+const THUMBS = new Map();   // ruta → data URL (miniatura)
+const isImg = (f) => /\.(png|jpe?g|webp|gif|bmp)$/i.test(f);
+async function addAttachment(p, thumb) {
+  if (!p || S.attachments.includes(p)) return;
+  S.attachments.push(p);
+  if (thumb) THUMBS.set(p, thumb);
+  else if (isImg(p) && !THUMBS.has(p)) call('thumb', { file: p }).then((t) => { if (t) { THUMBS.set(p, t); renderAttach(); } }).catch(() => {});
+  renderAttach();
+}
+const b64Of = (blob) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] || ''); r.onerror = rej; r.readAsDataURL(blob); });
+// Un File puede ser un archivo real del disco (tiene ruta) o algo en memoria (captura, imagen del navegador)
+async function addFileObject(file) {
+  const p = K.pathFor(file);
+  if (p) return addAttachment(p);
+  if (file.size > 60 * 1024 * 1024) { toast('Archivo demasiado grande (máx. 60 MB)', true); return; }
+  const b64 = await b64Of(file);
+  const ext = (file.type && file.type.split('/')[1] || 'png').replace('jpeg', 'jpg').replace('svg+xml', 'svg');
+  const saved = await call('saveTemp', { name: file.name && file.name !== 'image.png' ? file.name : 'imagen.' + ext, b64 });
+  addAttachment(saved, file.type.startsWith('image/') ? 'data:' + file.type + ';base64,' + b64 : '');
+  toast('📎 ' + (file.type.startsWith('image/') ? 'Imagen pegada' : 'Archivo adjuntado') + ': ' + saved.split(/[\\/]/).pop());
+}
+async function handleTransfer(dt, fromPaste) {
+  let n = 0;
+  const files = [...(dt.files || [])];
+  for (const f of files) { try { await addFileObject(f); n++; } catch (e) { toast(e.message, true); } }
+  if (!n && dt.items) for (const it of dt.items) { if (it.kind === 'file') { const f = it.getAsFile(); if (f) { try { await addFileObject(f); n++; } catch (e) { toast(e.message, true); } } } }
+  if (!n && !fromPaste) {
+    // Imagen arrastrada desde una página web: llega como enlace
+    const html = dt.getData && dt.getData('text/html'); const uri = dt.getData && (dt.getData('text/uri-list') || dt.getData('text/plain'));
+    const src = (html && (/<img[^>]+src="([^"]+)"/i.exec(html) || [])[1]) || (uri && /^https?:\/\/\S+$/i.test(uri.trim()) ? uri.trim() : '');
+    if (src && /^data:image\//.test(src)) { const saved = await call('saveTemp', { name: 'imagen.png', b64: src.split(',')[1] }); addAttachment(saved, src); n++; }
+    else if (src && /^https?:/.test(src)) { try { toast('Descargando la imagen…'); const saved = await call('downloadImage', { url: src }); addAttachment(saved); n++; } catch (e) { toast('No pude traer ese elemento: ' + e.message, true); } }
+  }
+  return n;
+}
+// Soltar en CUALQUIER parte de la ventana (y nunca abrir el archivo dentro de Kitsu)
+let dragDepth = 0;
+const hasPayload = (e) => [...(e.dataTransfer && e.dataTransfer.types || [])].some((t) => /Files|text\/uri-list|text\/html/.test(t));
+document.addEventListener('dragenter', (e) => { if (!hasPayload(e)) return; e.preventDefault(); dragDepth++; $('#dropVeil').classList.add('on'); });
+document.addEventListener('dragover', (e) => { if (!hasPayload(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; });
+document.addEventListener('dragleave', (e) => { if (!hasPayload(e)) return; dragDepth = Math.max(0, dragDepth - 1); if (!dragDepth) $('#dropVeil').classList.remove('on'); });
+document.addEventListener('drop', async (e) => {
+  e.preventDefault(); dragDepth = 0; $('#dropVeil').classList.remove('on');
+  if (!e.dataTransfer) return;
+  if ($('.tab[data-tab="work"]') && !$('#pane-work').classList.contains('active')) switchTab('work');
+  const n = await handleTransfer(e.dataTransfer, false);
+  if (n) input.focus();
+});
+// Ctrl+V: capturas, imágenes copiadas del navegador y archivos copiados en el Explorador
+document.addEventListener('paste', async (e) => {
+  const dt = e.clipboardData; if (!dt) return;
+  const inField = e.target.closest && e.target.closest('input:not(#input), [contenteditable]');
+  if (inField) return;   // otros campos (nombre del proyecto, buscador…): pegado normal
+  const hasFile = [...dt.items].some((it) => it.kind === 'file');
+  const text = dt.getData('text/plain');
+  if (hasFile) { e.preventDefault(); await handleTransfer(dt, true); return; }
+  if (!text) {
+    // El portapapeles de Windows puede traer archivos del Explorador que el navegador no expone: se los pedimos a Kitsu
+    e.preventDefault();
+    try { const r = await call('pasteClipboard'); if (r.files && r.files.length) { r.files.forEach((f) => addAttachment(f)); toast(`📎 ${r.files.length} archivo(s) pegado(s)`); } else if (r.image) { const saved = await call('saveTemp', { name: 'imagen.png', b64: r.image }); addAttachment(saved, 'data:image/png;base64,' + r.image); toast('📎 Imagen pegada'); } } catch (er) { toast(er.message, true); }
+  }
+});
 // ---------------- Barra lateral: eventos ----------------
 $('#projectList').addEventListener('click', (e) => { const it = e.target.closest('.pitem'); if (it) selectProject(it.dataset.id); });
 $('#projFilter').addEventListener('input', renderProjects);
