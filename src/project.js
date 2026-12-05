@@ -25,7 +25,8 @@ function md(src) {
   let s = String(src || '').replace(/```(\w*)\n?([\s\S]*?)```/g, (m, lang, code) => { blocks.push(`<pre><button class="copy">Copiar</button><code data-lang="${esc(lang)}">${esc(code.replace(/\n$/, ''))}</code></pre>`); return `\u0000${blocks.length - 1}\u0000`; });
   s = esc(s);
   const inline = (t) => t.replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<i>$2</i>')
-    .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2" data-ext>$1</a>').replace(/(^|\s)(https?:\/\/[^\s<]+)/g, '$1<a href="$2" data-ext>$2</a>');
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2" data-ext>$1</a>').replace(/(^|\s)(https?:\/\/[^\s<]+)/g, '$1<a href="$2" data-ext>$2</a>')
+    .replace(/\[(\d{1,2}(?:\s*[,–-]\s*\d{1,2})*)\](?!\()/g, '<sup class="cite">$1</sup>');
   const lines = s.split('\n'); const out = []; let list = null, para = [];
   const flushP = () => { if (para.length) { out.push('<p>' + inline(para.join('<br>')) + '</p>'); para = []; } };
   const flushL = () => { if (list) { out.push(`<${list.t}>` + list.items.map((i) => '<li>' + inline(i) + '</li>').join('') + `</${list.t}>`); list = null; } };
@@ -154,7 +155,8 @@ function msgHtml(m) {
   const head = `<div class="who"><b>Kitsu</b>${m.route ? `<span class="chip" title="${esc(m.route.why + ' · ' + m.route.modelWhy)}">🧭 ${esc(m.route.label)}</span>` : ''}<span class="chip fox">${esc(m.report ? 'Kitsu Agente' : 'Kitsu Chat')} · ${esc(m.model || '')} · local</span>${m.stats ? `<span class="chip">${(m.stats.tps || 0).toFixed(1)} tok/s · ${fmtMs(m.stats.ms || 0)}</span>` : ''}${m.stats && m.stats.sources && m.stats.sources.length ? `<span class="chip">📚 ${esc(m.stats.sources.slice(0, 3).join(', '))}</span>` : ''}</div>`;
   const think = m.thinking ? `<details><summary>Razonamiento</summary><div class="thinkbox">${esc(m.thinking)}</div></details>` : '';
   const dz = m.report ? '' : designHtml(m.content);
-  const body = m.report ? reportHtml(m) : dz ? dz + `<div class="md">${md(String(m.content).replace(/```(?:html|svg)\s*\n[\s\S]*?```/i, ''))}</div><details><summary>Ver el código del diseño</summary><div class="md">${md((/```(?:html|svg)\s*\n[\s\S]*?```/i.exec(m.content) || [''])[0])}</div></details>` : `<div class="md">${md(m.content)}</div>`;
+  const pcSteps = m.pc && m.pc.steps && m.pc.steps.length ? `<details class="pcsteps"><summary>🖥️ Lo que revisé en tu PC (${m.pc.steps.length} ${m.pc.steps.length === 1 ? 'paso' : 'pasos'})</summary><div class="list">${m.pc.steps.map((st) => `<div class="li"><span>${ICON[st.name] || '•'}</span><span class="t">${esc(NAME[st.name] || st.name)} <span class="muted sm">${esc(argLine(st.name, st.args))}</span></span><span class="${st.ok === false ? 'badc' : 'okc'}">${st.ok === false ? '✖' : '✔'}</span></div>`).join('')}</div></details>` : '';
+  const body = m.report ? reportHtml(m) : pcSteps ? `<div class="md">${md(m.content)}</div>` + pcSteps : dz ? dz + `<div class="md">${md(String(m.content).replace(/```(?:html|svg)\s*\n[\s\S]*?```/i, ''))}</div><details><summary>Ver el código del diseño</summary><div class="md">${md((/```(?:html|svg)\s*\n[\s\S]*?```/i.exec(m.content) || [''])[0])}</div></details>` : `<div class="md">${md(m.content)}</div>`;
   return `<div class="msg assistant"><div class="av">🦊</div><div class="bubble">${head}${think}${body}</div></div>`;
 }
 function reportHtml(m) {
@@ -188,11 +190,11 @@ function liveThink(t) { if (!S.live) return; S.live.think += t; const el = $('#l
 function liveState(t) { const el = $('#liveState'); if (el) el.textContent = t; }
 
 // ---------------- Actividad (inspector) ----------------
-const ICON = { search_code: '🔍', find_files: '🗂️', list_dir: '📁', read_file: '📖', str_replace: '✏️', write_file: '📝', apply_patch: '🩹', delete_file: '🗑️', run_command: '▶', git_diff: '±', git_status: '⎇', git_branch: '⎇', git_commit: '✔', git_push: '⤴', gh_issues: '🐙', gh_issue_view: '🐙', gh_prs: '🐙', gh_pr_view: '🐙', gh_pr_create: '🐙', web_search: '🌐', fetch_url: '🌐' };
-const NAME = { search_code: 'Buscar en el código', find_files: 'Buscar archivos', list_dir: 'Listar carpeta', read_file: 'Leer', str_replace: 'Editar', write_file: 'Escribir archivo', apply_patch: 'Aplicar parche', delete_file: 'Borrar', run_command: 'Ejecutar', git_diff: 'Ver diff', git_status: 'Estado Git', git_branch: 'Crear rama', git_commit: 'Commit', git_push: 'Push', gh_issues: 'Issues', gh_issue_view: 'Ver issue', gh_prs: 'Pull requests', gh_pr_view: 'Ver PR', gh_pr_create: 'Abrir PR', web_search: 'Buscar en internet', fetch_url: 'Leer página web' };
+const ICON = { system_info: '🖥️', view_image: '👁', screenshot: '📸', disks: '💽', list_dir: '📁', find_files: '🔎', folder_size: '📊', write_file: '📝', copy_path: '📄', move_path: '↪', delete_path: '🗑️', open_item: '🚀', installed_apps: '📦', processes: '⚙️', kill_process: '⛔', run_powershell: '▶',  search_code: '🔍', find_files: '🗂️', list_dir: '📁', read_file: '📖', str_replace: '✏️', write_file: '📝', apply_patch: '🩹', delete_file: '🗑️', run_command: '▶', git_diff: '±', git_status: '⎇', git_branch: '⎇', git_commit: '✔', git_push: '⤴', gh_issues: '🐙', gh_issue_view: '🐙', gh_prs: '🐙', gh_pr_view: '🐙', gh_pr_create: '🐙', web_search: '🌐', fetch_url: '🌐' };
+const NAME = { system_info: 'Información del PC', view_image: 'Ver imagen', screenshot: 'Mirar tu pantalla', disks: 'Discos y espacio', folder_size: 'Tamaño de carpeta', copy_path: 'Copiar', move_path: 'Mover', delete_path: 'A la Papelera', open_item: 'Abrir', installed_apps: 'Programas instalados', processes: 'Programas en uso', kill_process: 'Cerrar programa', run_powershell: 'PowerShell',  search_code: 'Buscar en el código', find_files: 'Buscar archivos', list_dir: 'Listar carpeta', read_file: 'Leer', str_replace: 'Editar', write_file: 'Escribir archivo', apply_patch: 'Aplicar parche', delete_file: 'Borrar', run_command: 'Ejecutar', git_diff: 'Ver diff', git_status: 'Estado Git', git_branch: 'Crear rama', git_commit: 'Commit', git_push: 'Push', gh_issues: 'Issues', gh_issue_view: 'Ver issue', gh_prs: 'Pull requests', gh_pr_view: 'Ver PR', gh_pr_create: 'Abrir PR', web_search: 'Buscar en internet', fetch_url: 'Leer página web' };
 function argLine(name, a) {
   if (!a) return '';
-  if (a.command) return a.command; if (a.query) return a.query; if (a.pattern) return a.pattern; if (a.url) return a.url;
+  if (a.command) return a.command; if (a.target) return a.target; if (a.from) return a.from + ' → ' + (a.to || ''); if (a.filter) return a.filter; if (a.query) return a.query; if (a.pattern) return a.pattern; if (a.url) return a.url;
   if (a.path) return a.path + (a.start_line ? ` :${a.start_line}-${a.end_line || ''}` : '');
   if (a.message) return a.message; if (a.name) return a.name; if (a.number) return '#' + a.number;
   return '';

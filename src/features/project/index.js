@@ -14,11 +14,15 @@ const hw = require('./hw');
 const bench = require('./bench');
 const knowledge = require('./knowledge');
 const createStore = require('./store');
-const { createWeb } = require('./web');
+const { createWeb, GROUNDED_SYS } = require('./web');
+const vision = require('./vision');
 const router = require('./router');
+const { createPcWorkspace } = require('./pc');
 
 const CHAT_SYS = `Eres Kitsu, un asistente experto que trabaja 100 % en local en el PC del usuario. Ayudas con cualquier tarea: escribir y editar textos (correos, informes, guiones, publicaciones), analizar documentos, datos e imágenes, programar y explicar código, traducir, hacer lluvia de ideas, debatir enfoques y enseñar paso a paso.
-Responde en el idioma del usuario (español por defecto), con estructura clara (títulos, listas, tablas en Markdown y bloques de código cuando ayuden). Sé completo pero sin relleno. Si usas los archivos del proyecto, di de cuál sale la información. Si no sabes algo, dilo.`;
+Responde en el idioma del usuario (español por defecto), con estructura clara (títulos, listas, tablas en Markdown y bloques de código cuando ayuden). Sé completo pero sin relleno. Si usas los archivos del proyecto, di de cuál sale la información.
+PRECISIÓN: nunca inventes datos, cifras, fechas, nombres, versiones, precios, enlaces ni citas. Si no lo sabes con seguridad, dilo claramente. Si la respuesta depende de información actual (noticias, precios, versiones, resultados, quién ocupa un cargo…) y no tienes fuentes web en el contexto, avisa de que tu conocimiento puede estar desactualizado y sugiere activar 🌐 Internet.`;
+const today = () => { const d = new Date(); return d.toLocaleDateString('es', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }) + ', ' + d.toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' }); };
 
 const DESIGN_SYS = `
 
@@ -126,7 +130,7 @@ module.exports = function createProject(ctx) {
       const info = await hwInfo().catch(() => null);
       let files = []; try { if (p.folder) files = createWorkspace(p.folder, {}).listFiles().slice(0, 4000); } catch (e) {}
       const cls = router.classify(text, { attachments: att, hasFolder: !!p.folder, files });
-      if (mode !== 'auto') cls.route = mode === 'agent' ? 'agent' : (att.some((a) => a.image) ? 'vision' : att.some((a) => a.text) ? 'docs' : 'chat');
+      if (mode !== 'auto' && !(mode === 'chat' && cls.route === 'pc' && !att.length)) cls.route = mode === 'agent' ? 'agent' : (att.some((a) => a.image) ? 'vision' : att.some((a) => a.text) ? 'docs' : 'chat');
       const pick = router.chooseModel(cls, inst, { fitOf: info ? (size) => hw.fit(size, info) : null, bench: readJson(benchFile, null), fallback: c.ollamaModel });
       if (mode === 'auto') { mode = cls.route === 'agent' ? 'agent' : 'chat'; if (cls.web && web === undefined) web = true; }
       if (!modelName) modelName = pick.model || c.ollamaModel;
@@ -147,7 +151,8 @@ module.exports = function createProject(ctx) {
         if (mode === 'agent') result = await runAgent(p, t, text, att, pl, { reviewer: reviewer !== undefined ? reviewer : (p.reviewer || c.projReviewer), think: think !== undefined ? think : !!c.projThink, abort });
         else {
           const style = routeInfo ? routeInfo.route : router.classify(text, { attachments: att }).route;
-          result = await runChat(p, t, text, att, pl, { think: think !== undefined ? think : !!c.projThink, web: !!web && c.projWeb !== false, abort, style });
+          if (style === 'pc' && cfg().pcAccess !== false) result = await runPc(p, t, text, att, pl, { abort, web: c.projWeb !== false });
+          else result = await runChat(p, t, text, att, pl, { think: think !== undefined ? think : !!c.projThink, web: !!web && c.projWeb !== false, abort, style });
         }
       } catch (e) {
         result = { role: 'assistant', content: 'No pude completar la tarea: ' + (e.message || e), error: true, model: modelName, at: Date.now() };
@@ -201,24 +206,42 @@ module.exports = function createProject(ctx) {
     return { role: 'assistant', content, report: { ...report, transcript: undefined }, model: pl.model.name, at: Date.now() };
   }
 
+  // Asistente de PC: herramientas reales sobre Windows (lectura libre; cambios con permiso)
+  async function runPc(p, t, text, att, pl, { abort, web }) {
+    const ws = createPcWorkspace({ confirm, python: ctx.pythonExe && ctx.pythonExe(), openPath: ctx.openPath, openExternal: ctx.openExternal,
+      web: web ? createWeb({ signal: abort.signal }) : null, onEvent: (e) => emit({ ...e, projectId: p.id }),
+      vision: (imgs, q) => vision.describe(imgs, q, { signal: abort.signal }), beforeShot: ctx.beforeShot, afterShot: ctx.afterShot, images: att.filter((a) => a.image).map((a) => a.image) });
+    run.ws = ws;
+    const history = t.messages.slice(0, -1).slice(-6).map((m) => ({ role: m.role, content: String(m.report ? m.report.summary : m.content).slice(0, 1500) }));
+    const steps = [];
+    const rep = await agent.runTask({ ws, task: text, model: pl.model.name, numCtx: Math.max(pl.numCtx, 8192), numThread: pl.numThread, keepAlive: pl.keepAlive, maxSteps: 14, history, signal: abort.signal,
+      isGaming: () => false, onEvent: (e) => { if (e.type === 'tool') steps.push({ name: e.name, args: e.args }); if (e.type === 'tool-result' && steps.length) steps[steps.length - 1].ok = e.ok; emit({ ...e, projectId: p.id }); } });
+    const content = rep.summary || (rep.status === 'stopped' ? 'Detenido.' : 'No pude completar la consulta.');
+    return { role: 'assistant', content, pc: { steps, ms: rep.ms, tps: rep.tps, status: rep.status }, model: pl.model.name, at: Date.now(), stats: { ms: rep.ms, tps: rep.tps, tokens: rep.evalTokens } };
+  }
+
   async function runChat(p, t, text, att, pl, { think, web, abort, style }) {
     const budgetChars = Math.floor(pl.numCtx * 3.2 * 0.55);
     const kdocs = store.knowledgeDocs(p.id).filter((d) => d.text);
     const attDocs = att.filter((a) => a.text);
     // Internet: busca, abre las mejores páginas y las usa como fuentes (la IA sigue siendo local)
-    const webSources = [];
+    let webSources = [], webCtx = '';
     if (web) {
       try {
         const w = createWeb({ signal: abort.signal, onEvent: (e) => emit({ ...e, projectId: p.id }) });
-        const sr = await w.web_search({ query: text.slice(0, 200), max_results: 6 });
-        const urls = [...sr.text.matchAll(/^\s+(https?:\/\/\S+)$/gm)].map((m) => m[1]).slice(0, 3);
-        attDocs.push({ name: 'Resultados de búsqueda', text: sr.text });
-        for (const u of urls) { try { const pg = await w.fetch_url({ url: u, max_chars: 7000 }); attDocs.push({ name: u, text: pg.text }); webSources.push(u); } catch (e) {} }
+        const prevQ = t.messages.slice(0, -1).filter((m) => m.role === 'user').slice(-1).map((m) => m.content)[0] || '';
+        const q = text.length < 25 && prevQ ? prevQ + ' ' + text : text;   // "¿y en 2024?" → usa el contexto anterior
+        const per = Math.max(1500, Math.min(6000, Math.floor(budgetChars * 0.8 / 5)));
+        const rs = await w.research(q, { pages: 4, maxChars: per });
+        webSources = rs.sources;
+        if (webSources.length) webCtx = 'Fuentes web (buscado: «' + rs.query + '» el ' + today() + '):\n\n' + webSources.map((x, i) => `[${i + 1}] ${x.title}\n${x.url}\n${x.snippetOnly ? '(solo resumen del buscador) ' : ''}${x.text}`).join('\n\n---\n\n');
+        else emit({ type: 'note', projectId: p.id, text: 'No encontré fuentes en internet para esto.' });
       } catch (e) { emit({ type: 'note', projectId: p.id, text: 'No pude buscar en internet: ' + e.message }); }
     }
     const ctxParts = knowledge.select(attDocs.concat(kdocs), text, budgetChars);
     const extra = style === 'design' ? DESIGN_SYS : style === 'creative' ? CREATIVE_SYS : '';
-    const sys = [{ role: 'system', content: CHAT_SYS + extra + (p.instructions ? '\n\nInstrucciones del proyecto "' + p.name + '": ' + p.instructions : '') }];
+    const sys = [{ role: 'system', content: CHAT_SYS + '\nFecha y hora actuales del PC: ' + today() + '.' + extra + (web ? (webCtx ? GROUNDED_SYS : '\n\nSe intentó buscar en internet pero no hubo resultados: dilo y no inventes datos actuales.') : '') + (p.instructions ? '\n\nInstrucciones del proyecto "' + p.name + '": ' + p.instructions : '') }];
+    if (webCtx) sys.push({ role: 'system', content: webCtx });
     if (ctxParts.length) sys.push({ role: 'system', content: 'Información de los archivos del proyecto y adjuntos:\n\n' + ctxParts.map((c) => `### ${c.doc}\n${c.text}`).join('\n\n') });
     const prev = t.messages.slice(0, -1).slice(-12).map((m) => ({ role: m.role, content: String(m.report ? m.report.summary : m.content).slice(0, 4000) }));
     const user = { role: 'user', content: text };
@@ -226,16 +249,22 @@ module.exports = function createProject(ctx) {
     let note = '';
     if (images.length) {
       if (pl.model.vision) user.images = images;
-      else note = `\n\n(Nota de Kitsu: adjuntaste ${images.length} imagen(es), pero ${pl.model.name} no tiene visión. Descarga un modelo con visión, p. ej. qwen2.5vl:7b, para analizarlas.)`;
+      else {
+        // El modelo elegido no ve: otro modelo local con visión describe la imagen y se la pasa como contexto.
+        emit({ type: 'note', projectId: p.id, text: '👁 Mirando la imagen con un modelo con visión…' });
+        const d = await vision.describe(images, 'El usuario pregunta: «' + text + '». Describe la imagen con todo el detalle útil para responder.', { signal: abort.signal }).catch((e) => ({ ok: false, text: e.message }));
+        if (d.ok) { sys.push({ role: 'system', content: `Descripción de la(s) imagen(es) adjunta(s), hecha por ${d.model} (tú no ves la imagen; usa solo esta descripción y no añadas detalles que no estén aquí):\n${d.text}` }); note = `\n\n_👁 Imagen analizada con ${d.model}._`; }
+        else note = '\n\n(Nota de Kitsu: ' + d.text + ')';
+      }
     }
     for (const a of att) if (a.error) note += `\n(No pude leer ${a.name}: ${a.error})`;
-    const body = { model: pl.model.name, messages: [...sys, ...prev, user], keep_alive: pl.keepAlive, options: { temperature: style === 'creative' ? 0.9 : style === 'design' ? 0.7 : 0.5, num_ctx: style === 'design' ? Math.max(pl.numCtx, 8192) : pl.numCtx, num_predict: style === 'design' ? 8192 : 4096, ...(pl.numThread ? { num_thread: pl.numThread } : {}) } };
+    const body = { model: pl.model.name, messages: [...sys, ...prev, user], keep_alive: pl.keepAlive, options: { temperature: webCtx ? 0.2 : style === 'creative' ? 0.9 : style === 'design' ? 0.7 : 0.5, num_ctx: (style === 'design' || webCtx) ? Math.max(pl.numCtx, 8192) : pl.numCtx, num_predict: style === 'design' ? 8192 : 4096, ...(pl.numThread ? { num_thread: pl.numThread } : {}) } };
     if (pl.model.thinking) body.think = /gpt-oss/.test(pl.model.name) ? (think ? 'medium' : 'low') : !!think;
     const t0 = Date.now();
     emit({ type: 'chat-start', projectId: p.id, model: pl.model.name, sources: [...new Set(ctxParts.map((c) => c.doc))] });
     const r = await agent.ollamaChat(body, { signal: abort.signal, onDelta: (d) => emit({ type: 'delta', projectId: p.id, text: d }), onThink: (d) => emit({ type: 'think', projectId: p.id, text: d }) });
     const st = r.stats || {};
-    const content = String(r.content || '').replace(/<think>[\s\S]*?<\/think>/g, '').trim() + note + (webSources.length ? '\n\n**Fuentes web:**\n' + webSources.map((u) => '- ' + u).join('\n') : '');
+    const content = String(r.content || '').replace(/<think>[\s\S]*?<\/think>/g, '').trim() + note + (webSources.length ? '\n\n**Fuentes:**\n' + webSources.map((x, i) => `${i + 1}. [${String(x.title).replace(/[\[\]]/g, '')}](${x.url})`).join('\n') : '');
     return { role: 'assistant', content: content || '…', thinking: r.thinking || '', model: pl.model.name, at: Date.now(), stats: { ms: Date.now() - t0, tps: st.eval_duration ? st.eval_count / (st.eval_duration / 1e9) : 0, tokens: st.eval_count || 0, numCtx: pl.numCtx, sources: [...new Set(ctxParts.map((c) => c.doc))] } };
   }
 

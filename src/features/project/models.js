@@ -17,7 +17,8 @@ const CANDIDATES = [
   { name: 'qwen3-coder:30b', size: 19 * GB, role: 'Proyectos grandes', use: 'Para equipos potentes (MoE 30B)', tools: true },
   // GLM (Zhipu / Z.ai)
   { name: 'glm-4.7-flash', size: 19 * GB, role: 'Agente de código con herramientas y razonamiento', use: 'MoE 30B · contexto 198K · equipos potentes', tools: true },
-  { name: 'qwen2.5vl:7b', size: 6 * GB, role: 'Ver imágenes y capturas', use: 'Analizar imágenes en el chat', tools: false, vision: true }
+  { name: 'qwen2.5vl:7b', size: 6 * GB, role: 'Ver imágenes y capturas', use: 'Analizar imágenes en el chat', tools: false, vision: true },
+  { name: 'qwen2.5vl:3b', size: 3.2 * GB, role: 'Ver imágenes (ligero)', use: 'Imágenes y capturas en PCs con poca memoria o poco disco', tools: false, vision: true }
 ];
 
 async function api(route, body, ms = 15000) {

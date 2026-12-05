@@ -321,8 +321,23 @@ const FACE = '<svg class="kface" viewBox="40 10 120 130" aria-hidden="true"><pat
 const WELCOME = '<div class="chat-empty"><span class="big">' + FACE + '</span>Soy <b>Kitsu</b>, tu asistente.<br>Escríbeme abajo: una pregunta, una charla o un comando.</div>';
 
 function esc(t) {
-  return (t || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-    .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/\n/g, '<br>');
+  const e = (x) => String(x || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const inl = (x) => e(x).replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/`([^`]+)`/g, '<code>$1</code>');
+  const lines = String(t || '').split('\n'); const out = [];
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i];
+    if (/^\s*\|.*\|\s*$/.test(l) && i + 1 < lines.length && /^\s*\|?\s*:?-{2,}/.test(lines[i + 1])) {   // tabla Markdown
+      const row = (r) => r.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim());
+      const head = row(l); i++; const body = [];
+      while (i + 1 < lines.length && /^\s*\|.*\|\s*$/.test(lines[i + 1])) body.push(row(lines[++i]));
+      out.push('<div class="tbl"><table><tr>' + head.map((h) => '<th>' + inl(h) + '</th>').join('') + '</tr>' + body.map((r) => '<tr>' + r.map((c) => '<td>' + inl(c) + '</td>').join('') + '</tr>').join('') + '</table></div>');
+      continue;
+    }
+    const h = /^#{1,4}\s+(.*)/.exec(l); if (h) { out.push('<b class="h">' + inl(h[1]) + '</b>'); continue; }
+    const li = /^\s*[-*•]\s+(.*)/.exec(l); if (li) { out.push('• ' + inl(li[1])); continue; }
+    out.push(inl(l));
+  }
+  return out.join('<br>').replace(/<br>(<div class="tbl">)/g, '$1').replace(/(<\/div>)<br>/g, '$1');
 }
 function focusInput() { setTimeout(() => { try { $('cmd').focus(); } catch {} }, 50); }
 

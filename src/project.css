@@ -275,3 +275,7 @@ pre.out { font: 12px var(--mono); background: var(--code); border: 1px solid var
 :root[data-theme="light"] .runpill.busy, :root[data-theme="light"] .term .cmd { color: var(--fox); }
 :root[data-theme="light"] .term { color: var(--text2); }
 .ghacc input { background: var(--input); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; outline: none; color: var(--text); }
+.pcsteps { margin-top: 8px; } .pcsteps .list { margin-top: 6px; } .pcsteps .li { padding: 6px 10px; }
+
+/* Citas de fuentes web [1] */
+.cite { font-size: 10px; font-weight: 700; color: var(--fox); background: var(--glow, rgba(255,138,61,.15)); border-radius: 5px; padding: 0 4px; margin-left: 1px; vertical-align: super; line-height: 1; }

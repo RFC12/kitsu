@@ -61,3 +61,26 @@ test('creativo → ruta creativa', () => {
 test('documento adjunto manda sobre diseño', () => {
   assert.strictEqual(classify('analiza este documento de que trata?', { attachments: pdf }).route, 'docs');
 });
+test('preguntas sobre el PC → asistente de PC', () => {
+  for (const q of ['PUEDES VER CUANTO ESPACIO ME QUEDA EN MIS DISCOS DUROS?', 'No puedes ver tu mismo la hora en mi pc?', 'que programas tengo instalados', 'cuanta ram estoy usando', 'busca mis archivos pdf de facturas'])
+    assert.strictEqual(classify(q, { hasFolder: true }).route, 'pc', q);
+  assert.strictEqual(classify('corrige el bug del login', { hasFolder: true }).route, 'agent');
+});
+test('pantalla e imágenes del PC → asistente de PC; investigar → web', () => {
+  assert.strictEqual(classify('que ves en mi pantalla?', {}).route, 'pc');
+  assert.strictEqual(classify('investiga cual es la ultima version de node', {}).web, true);
+  assert.strictEqual(classify('resume el ultimo parrafo de este texto', {}).web, false);
+});
+test('web: limpia la consulta y lee resultados de DuckDuckGo y Bing', () => {
+  const w = require('../src/features/project/web');
+  assert.strictEqual(w.cleanQuery('busca en internet cual es la ultima version de node.js por favor'), 'cual es la ultima version de node.js');
+  const ddg = '<a rel="nofollow" class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fnodejs.org%2Fes&rut=x">Node.js</a><a class="result__snippet" href="x">Node.js <b>22</b> LTS</a>';
+  assert.deepStrictEqual(w.parseDdg(ddg)[0], { title: 'Node.js', url: 'https://nodejs.org/es', snippet: 'Node.js 22 LTS' });
+  const bing = '<li class="b_algo"><h2><a href="https://nodejs.org/en/about/previous-releases" h="x">Releases</a></h2><div class="b_caption"><p>Node 22 &amp; 24</p></div></li>';
+  assert.deepStrictEqual(w.parseBing(bing)[0], { title: 'Releases', url: 'https://nodejs.org/en/about/previous-releases', snippet: 'Node 22 & 24' });
+});
+test('agente: limpia restos del protocolo en el resumen', () => {
+  const src = require('fs').readFileSync(require('path').join(__dirname, '../src/features/project/agent.js'), 'utf8');
+  const fn = new Function(/function cleanSummary[\s\S]*?\n}\n/.exec(src)[0] + 'return cleanSummary;')();
+  assert.strictEqual(fn('Finish.summary: Son las 5.\n\nFinish.verification: system_info'), 'Son las 5.');
+});

@@ -132,3 +132,11 @@ button.primary { width: 100%; border: 0; border-radius: 14px; padding: 10px; bac
   letter-spacing: .3px;
 }
 .ans-foot b { color: var(--gold-2); font-weight: 900; }
+
+/* Respuestas con tablas (asistente de PC: discos, archivos, programas…) */
+.msg .tbl { overflow-x: auto; margin: 6px 0; }
+.msg table { border-collapse: collapse; font-size: 12px; min-width: 100%; }
+.msg th, .msg td { border: 1px solid rgba(127, 127, 127, .28); padding: 4px 7px; text-align: left; white-space: nowrap; }
+.msg th { background: rgba(255, 154, 69, .14); }
+.msg b.h { display: inline-block; margin-top: 4px; color: #ff9a45; }
+.msg code { font-family: Consolas, monospace; font-size: 12px; background: rgba(127, 127, 127, .15); padding: 0 4px; border-radius: 4px; }

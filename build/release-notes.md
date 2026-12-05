@@ -12,6 +12,9 @@
 > Los archivos con número de versión (`Kitsu-Instalador-X.Y.Z.exe`, `latest.yml`, `.blockmap`) los usa el actualizador automático.
 
 ## ✨ Novedades
+- **🖥️ Acceso a tu PC**: pregúntale a Kitsu por tus **discos y espacio libre, la hora, RAM, CPU, GPU, batería, red, programas instalados, procesos o tus archivos**, y lo revisa con datos reales (nada de instrucciones genéricas). Busca archivos, mide qué ocupa más espacio, lee documentos, copia, mueve, abre o cierra programas. Leer es libre; **todo cambio pide tu permiso** y borrar manda a la Papelera. Funciona en el chat del zorro y en el modo Proyecto (también en modo «Chat»).
+- **👁 Imágenes**: mira cualquier foto o captura de tu PC y **tu pantalla en vivo** («¿qué error me sale en pantalla?»). Si el modelo elegido no ve imágenes, Kitsu usa automáticamente uno con visión (recomendado: `qwen2.5vl:7b`, o `qwen2.5vl:3b` para PCs justos).
+- **🔎 Búsquedas precisas y sin inventar**: busca en DuckDuckGo y Bing (con Wikipedia de respaldo), abre las mejores páginas y responde **solo con lo que dicen**, con **citas [1] [2]** y la lista de fuentes enlazadas. Si las fuentes no lo dicen, te lo dice.
 - **🦊 Lanzador nuevo**: clic derecho en el zorro → panel visual con accesos rápidos, categorías con interruptores y **buscador de funciones**.
 - **Enviar sin bloqueos** (estilo ChatGPT/Gemini/Claude), **🎨 diseños en vivo** dentro del chat, **✍️ modo creativo**, **🐙 cuenta de GitHub** (conectar, clonar, subir proyectos) y **temas claro / oscuro / negro** con color de acento.
 - **✨ Modo Auto**: Kitsu decide si analizar tu documento, ver una imagen, buscar en internet, responder o trabajar en tu proyecto, y **elige el mejor modelo instalado** para cada tarea. Te muestra la ruta, el modelo y el motivo.

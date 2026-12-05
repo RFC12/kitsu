@@ -117,6 +117,7 @@ const DEFAULTS = {
   projAlternate: 'auto',  // ejecutar principal y revisor por turnos ('auto' si falta memoria)
   projWeb: true,          // el agente puede buscar guías y documentación en internet
   setupSeenVersion: '',
+  pcAccess: true,         // los asistentes pueden consultar tu PC (lectura libre; cambios con permiso)
   ghCloneDir: '',         // dónde clonar repos de GitHub ('' = Documentos\\GitHub)   // última versión en la que se mostró el asistente de instalación
   freeOnQuit: true,      // al cerrar Kitsu, liberar la GPU (whisper + modelo de Ollama)
   whisperModel: 'small', // modelo de transcripción de ARCHIVOS (tiny/base/small/medium/large)
@@ -1113,6 +1114,33 @@ ipcMain.on('fox:say', (_e, t) => sendFox('fox:say', t));
 ipcMain.on('bar:hide', hideDock);
 ipcMain.on('bar:expand', () => setExpanded(!expanded));
 ipcMain.on('bar:settings', (_e, open) => { settingsOpen = !!open; });
+// Asistente de PC para el chat del zorro: misma IA local + herramientas reales sobre Windows.
+let shotHidden = null;
+async function pcAsk(text) {
+  const agentMod = require('./features/project/agent');
+  const { createPcWorkspace } = require('./features/project/pc');
+  setMood('think');
+  try {
+    if (!(await ensureOllama())) { sendBar('bar:answer', 'Ollama no está encendido: no puedo consultar tu PC ahora.'); return; }
+    let model = config.projModel || config.ollamaModel || 'qwen2.5:7b';
+    try { const inst = await require('./features/project/models').installed(); const pick = require('./features/project/router').chooseModel({ route: 'pc', kind: 'pc' }, inst, {}); if (pick.model && !config.projModel) model = pick.model; } catch (e) {}
+    const ws = createPcWorkspace({
+      confirm: async (q) => (await dialog.showMessageBox({ type: 'question', buttons: ['No', 'Sí, adelante'], defaultId: 0, cancelId: 0, noLink: true, title: 'Kitsu — ' + (q.title || 'Confirmar'), message: q.title || 'Confirmar', detail: String(q.detail || '') + (q.reasons && q.reasons.length ? '\n\nVa a: ' + q.reasons.join('; ') : '') })).response === 1,
+      openPath: (p) => shell.openPath(p), openExternal: (u) => shell.openExternal(u),
+      vision: (imgs, q) => require('./features/project/vision').describe(imgs, q),
+      web: config.projWeb !== false ? require('./features/project/web').createWeb({}) : null,
+      beforeShot: async () => { shotHidden = BaseWindow.getAllWindows().filter((w) => w.isVisible() && !w.isDestroyed()); shotHidden.forEach((w) => w.setOpacity(0)); await new Promise((r) => setTimeout(r, 180)); },
+      afterShot: async () => { (shotHidden || []).forEach((w) => { try { w.setOpacity(1); } catch (e) {} }); shotHidden = null; },
+      python: (config.whisperPython && fs.existsSync(config.whisperPython)) ? config.whisperPython : path.join(require('os').homedir(), 'kitsu-tools', 'wvenv', 'Scripts', 'python.exe')
+    });
+    const rep = await agentMod.runTask({ ws, task: text, model, numCtx: 8192, keepAlive: config.lowResource ? 0 : '5m', maxSteps: 12, isGaming: () => false });
+    const ans = rep.summary || 'No pude completar la consulta.';
+    if (!dockOpen()) showDock();
+    sendBar('bar:answer', ans); sendFox('fox:say', ans.replace(/[#*|`>-]/g, ' ').replace(/\s+/g, ' ').slice(0, 78) + (ans.length > 78 ? '…' : '')); speakText(ans.replace(/\|[^\n]*\|/g, '').replace(/[#*`>]/g, ''));
+  } catch (e) { sendBar('bar:answer', 'No pude revisar tu PC: ' + e.message); }
+  finally { setMood('normal'); }
+}
+
 ipcMain.handle('bar:input', (_e, text) => {
   cancelSpeech();               // el usuario envió algo nuevo: corta la voz anterior
   const r = runCommand(text);
@@ -1120,7 +1148,10 @@ ipcMain.handle('bar:input', (_e, text) => {
   if (!r.done) {
     // El chat de Kitsu SIEMPRE lo resuelve la IA local (Ollama).
     sendBar('bar:busy', true);
-    brain.handle(text).catch(() => {}).finally(() => sendBar('bar:busy', false));
+    // Preguntas sobre tu PC (discos, hora, archivos, programas…) → asistente de PC con herramientas reales
+    let isPc = false;
+    try { isPc = config.pcAccess !== false && require('./features/project/router').classify(text, {}).route === 'pc'; } catch (e) {}
+    (isPc ? pcAsk(text) : brain.handle(text)).catch(() => {}).finally(() => sendBar('bar:busy', false));
   }
   return r;
 });
@@ -1288,6 +1319,8 @@ const project = require('./features/project')({
   pickFiles: async () => { const r = await dialog.showOpenDialog(pjWin && !pjWin.isDestroyed() ? pjWin : undefined, { title: 'Adjuntar archivos', properties: ['openFile', 'multiSelections'] }); return r.canceled ? [] : r.filePaths; },
   openPath: (p) => shell.openPath(p),
   openExternal: (u) => shell.openExternal(u),
+  beforeShot: async () => { shotHidden = BaseWindow.getAllWindows().filter((w) => !w.isDestroyed() && w.isVisible()); shotHidden.forEach((w) => w.setOpacity(0)); await new Promise((r) => setTimeout(r, 180)); },
+  afterShot: async () => { (shotHidden || []).forEach((w) => { try { w.setOpacity(1); } catch (e) {} }); shotHidden = null; },
   saveFile: async (name) => { const r = await dialog.showSaveDialog(pjWin && !pjWin.isDestroyed() ? pjWin : undefined, { title: 'Guardar diseño', defaultPath: path.join(app.getPath('documents'), name), filters: [{ name: 'Página HTML', extensions: ['html'] }] }); return r.canceled ? '' : r.filePath; },
   notify, say: (t) => sendFox('fox:say', t),
   pythonExe: () => (config.whisperPython && fs.existsSync(config.whisperPython)) ? config.whisperPython : path.join(require('os').homedir(), 'kitsu-tools', 'wvenv', 'Scripts', 'python.exe')

@@ -2,6 +2,17 @@
 // recibe su salida y sigue hasta terminar (inspirado en el flujo de Codebuff/Freebuff, Apache-2.0,
 // pero escrito desde cero para modelos locales pequeños y sin ningún servicio alojado).
 'use strict';
+// Quita restos del protocolo que algunos modelos pegan en el resumen ("Finish.summary:", "Finish.verification: …").
+function cleanSummary(t) {
+  let s = String(t || '').trim();
+  s = s.replace(/^\s*(finish\.)?summary\s*:?\s*\n?/i, '');
+  // Si el modelo envolvió la respuesta en ```markdown … ```, desenvuélvela
+  s = s.replace(/```(?:markdown|md)?\s*\n([\s\S]*?)\n```/gi, (m, body) => (/^\s*(#|-|\*|\||\w)/.test(body) && !/^\s*(const|let|function|import|def |class |\$|PS )/m.test(body) ? body : m));
+  s = s.replace(/^\s*```\s*$/gm, '');
+  // Quita secciones de "verificación" que algunos modelos pegan al final
+  s = s.replace(/\n+\s*(#{1,4}\s*|\*\*)?(finish\.)?verifica(ci|ti)(on|ón)(\*\*)?\s*:?[^\n]*(\n(?!#{1,3}\s)[\s\S]*?)?(?=\n#{1,3}\s|$)/gi, '\n');
+  return s.replace(/\n{3,}/g, '\n\n').trim();
+}
 const { scrub, clip } = require('./workspace');
 
 const OLLAMA = process.env.KITSU_OLLAMA_URL || 'http://127.0.0.1:11434';
@@ -36,6 +47,7 @@ const TOOL_DEFS = {
   finish: ['Call this when the task is complete (or impossible). Give the user a short summary in Spanish and how you verified it.', S({ summary: str('What you did / found (Spanish)'), verification: str('Exact command(s) you ran to verify and their exit codes, or why not verified') }, ['summary'])]
 };
 function toolList(ws) {
+  if (ws.defs) return Object.keys(ws.defs).concat('finish').map((n) => { const d = ws.defs[n] || TOOL_DEFS.finish; return { type: 'function', function: { name: n, description: d[0], parameters: d[1] } }; });
   const names = Object.keys(TOOL_DEFS).filter((n) => {
     if (/^git_(branch|commit|push)$/.test(n) || n === 'git_status') return ws.isGit;
     if (/^gh_/.test(n)) return ws.isGit && !!ws.ghExe;
@@ -46,6 +58,7 @@ function toolList(ws) {
 }
 
 function systemPrompt(ws, prof, mode) {
+  if (ws.systemPrompt) return ws.systemPrompt(mode) + (mode === 'json' ? jsonProtocol(ws) : '');
   const isWin = process.platform === 'win32';
   const tools = toolList(ws).map((t) => t.function.name);
   const scripts = Object.entries(prof.scripts || {}).slice(0, 15).map(([k, v]) => `  ${k}: ${v}`).join('\n');
@@ -69,8 +82,12 @@ HOW TO WORK
 6b. If you lack knowledge (unknown error, library, tool, install steps) and web tools are available, use web_search then fetch_url to read the docs, and install what the project needs with run_command (npm/pip/etc. inside the project are routine; global installs ask the user).
 7. When done call finish(summary, verification). Write the summary for the user in Spanish.
 Available tools: ${tools.join(', ')}.`;
-  if (mode === 'json') {
-    s += `
+  if (mode === 'json') s += jsonProtocol(ws);
+  return s;
+}
+
+function jsonProtocol(ws) {
+  return `
 
 TOOL PROTOCOL (your model has no native tool calling): reply with ONE JSON object and nothing else:
 {"tool": "<tool name>", "args": { ... }}
@@ -82,8 +99,6 @@ Examples:
 {"tool":"finish","args":{"summary":"...","verification":"npm test → código 0"}}
 Tool schemas:
 ` + toolList(ws).map((t) => `- ${t.function.name}(${Object.keys(t.function.parameters.properties).join(', ')}): ${t.function.description}`).join('\n');
-  }
-  return s;
 }
 
 // ---------- Cliente de Ollama con streaming y cancelación ----------
@@ -133,9 +148,9 @@ function normalizeCall(o) {
   if (!name || typeof name !== 'string') return null;
   return { name, args: o.args || o.arguments || o.parameters || o.input || {} };
 }
-function parseTextCalls(content) {
+function parseTextCalls(content, names) {
   const clean = String(content || '').replace(/<think>[\s\S]*?<\/think>/g, '');
-  return extractJsonObjects(clean).map(normalizeCall).filter((c) => c && TOOL_DEFS[c.name]).slice(0, 3);
+  return extractJsonObjects(clean).map(normalizeCall).filter((c) => c && (names ? names.includes(c.name) : TOOL_DEFS[c.name])).slice(0, 3);
 }
 function parseArgs(a) {
   if (a && typeof a === 'object') return a;
@@ -234,7 +249,7 @@ async function runTask(opts) {
     emit({ type: 'stats', tps: st.eval_duration ? (st.eval_count / (st.eval_duration / 1e9)) : 0, evalTokens: st.eval_count || 0, promptTokens: st.prompt_eval_count || 0 });
 
     let calls = (resp.toolCalls || []).map((c) => ({ name: c.function && c.function.name, args: parseArgs(c.function && c.function.arguments), native: true }));
-    if (!calls.length) calls = parseTextCalls(resp.content).map((c) => ({ name: c.name, args: parseArgs(c.args), native: false }));
+    if (!calls.length) calls = parseTextCalls(resp.content, toolList(ws).map((t) => t.function.name)).map((c) => ({ name: c.name, args: parseArgs(c.args), native: false }));
     const assistantMsg = { role: 'assistant', content: resp.content || '' };
     if (resp.toolCalls && resp.toolCalls.length) assistantMsg.tool_calls = resp.toolCalls;
     messages.push(assistantMsg);
@@ -268,7 +283,7 @@ async function runTask(opts) {
           pushResult('finish', 'Aún no verificaste el cambio: ejecuta la prueba o compilación correspondiente con run_command y luego vuelve a llamar a finish con el código de salida real.', call);
           continue;
         }
-        finished = { summary: String(call.args.summary || '').trim() || 'Terminé.', verification: String(call.args.verification || '').trim() };
+        finished = { summary: cleanSummary(call.args.summary) || 'Terminé.', verification: String(call.args.verification || '').trim() };
         break;
       }
       const sig = name + JSON.stringify(call.args);
@@ -300,7 +315,7 @@ async function runTask(opts) {
     return o;
   }
   async function finalize(status, err) {
-    const diffRes = await ws.tools.git_diff({}).catch(() => ({ diff: '' }));
+    const diffRes = ws.tools.git_diff ? await ws.tools.git_diff({}).catch(() => ({ diff: '' })) : { diff: '' };
     const diff = diffRes.diff || ws.sessionDiff();
     const report = {
       status, error: err || '', model, client: 'Kitsu Agente', where: 'local · ' + OLLAMA.replace(/^https?:\/\//, ''),
