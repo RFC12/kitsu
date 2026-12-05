@@ -1,3 +1,8 @@
+# Kitsu v4.30.2 — Conectar con GitHub sin terminal
+
+- «Conectar con GitHub» muestra el código de un solo uso dentro de Kitsu, ya copiado: pégalo en github.com/login/device, pulsa Continue y Authorize, y Kitsu lo detecta solo.
+- Compatible con el formato nuevo y el antiguo de GitHub CLI. Cancelar cierra el proceso de verdad.
+
 # Kitsu v4.30.1 — PDF grandes más rápido y Detener arreglado
 
 - Lotes de hasta 32 bloques: ≈35 % más rápido (un libro de 255 páginas: de ~46 a ~30 min con qwen3-vl en una RTX 5060 Ti).

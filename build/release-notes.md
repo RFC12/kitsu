@@ -12,6 +12,7 @@
 > Los archivos con número de versión (`Kitsu-Instalador-X.Y.Z.exe`, `latest.yml`, `.blockmap`) los usa el actualizador automático.
 
 ## ✨ Novedades
+- **🐙 Conectar con GitHub dentro de Kitsu**: sin terminal. Kitsu te muestra el **código de un solo uso** en grande, lo copia, abre `github.com/login/device` y detecta solo cuándo autorizas (después configura Git). El token lo guarda GitHub CLI de forma segura y nunca llega al modelo.
 - **📚 Traducir libros y PDF grandes sin tanta espera**: lotes 2,5 veces más grandes (≈35 % más rápido) y las ilustraciones de un libro ya no pasan por el modelo de visión. Además **se entrega por partes**: el PDF se guarda cada 15 páginas para que empieces a leer mientras sigue, con una sola barra de progreso y el tiempo restante.
 - **■ Detener arreglado**: corta de verdad la traducción (responde al instante), nunca se queda en «deteniendo…» y conserva las páginas ya traducidas.
 - **💾 Gestor de almacenamiento**: qué carpetas y archivos consumen más gigas, con navegación por carpetas. Ranking de **archivos pesados**, limpieza de **basura segura** (temporales, cachés de shaders, navegadores, apps y programación, volcados, Windows Update) y **duplicados idénticos** comparados por contenido. También **procesos** que más RAM usan y modo **automático** (limpieza semanal y aviso de poco espacio).

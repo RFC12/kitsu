@@ -1467,6 +1467,17 @@ async function runSmoke() {
     openProject();
     pjWin.setPosition(-3000, -3000);
     await new Promise((r) => setTimeout(r, 9000));
+    if (process.env.KITSU_SMOKE === 'ghlogin') {
+      await pjWin.webContents.executeJavaScript("switchTab('github')"); await new Promise((r) => setTimeout(r, 5000));
+      await pjWin.webContents.executeJavaScript("(() => { const b = document.querySelector('#ghLoginBtn'); if (b) b.click(); return !!b; })()");
+      await new Promise((r) => setTimeout(r, 9000));
+      res.modal = await pjWin.webContents.executeJavaScript("(() => { const m = document.querySelector('#ghModal'); return m ? { title: m.querySelector('h3').innerText, digits: m.querySelectorAll('.ghcode b').length } : null; })()");
+      // tapar el código en la captura
+      await pjWin.webContents.executeJavaScript("document.querySelectorAll('.ghcode b').forEach((b) => { b.textContent = '•'; })");
+      fs.writeFileSync(path.join(out, 'gh-modal.png'), (await pjWin.webContents.capturePage()).toPNG());
+      await project.call('ghLoginCancel');
+      res.ok = !!(res.modal && res.modal.digits === 8); fs.writeFileSync(path.join(out, 'resultado.json'), JSON.stringify(res, null, 2)); app.exit(0); return;
+    }
     if (process.env.KITSU_SMOKE === 'stop') {
       const pdf = path.join(require('os').homedir(), 'Downloads', 'kitsu-libro-prueba.pdf');
       const def = await project.call('ensureDefault');

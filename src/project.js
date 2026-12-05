@@ -235,6 +235,7 @@ function onEvent(ev) {
       break;
     }
     case 'tl-part': { const box = $('#tlParts'); if (box) box.innerHTML = `<div class="note">📖 Ya están listas las páginas 1-${ev.pages} de ${ev.total}. <button class="ghost sm" data-lopen="${esc(ev.out)}">Abrir lo traducido</button></div>`; break; }
+    case 'gh-login': ghModal(ev); break;
     case 'note': act(`<div class="ic">ℹ</div><div class="note">${esc(ev.text)}</div>`); break;
     case 'paused': act(`<div class="ic">🎮</div><div class="note">En pausa: estás jugando. <button class="ghost sm" id="ignGame">Continuar igualmente</button></div>`); liveState('en pausa (gaming)'); break;
     case 'resumed': act(`<div class="ic">▶</div><div class="hd"><b>Continúo</b></div>`); break;
@@ -536,13 +537,37 @@ async function loadRepos() {
 }
 document.addEventListener('click', async (e) => {
   const t = e.target;
-  if (t.id === 'ghLoginBtn') { await call('ghLogin').catch((er) => toast(er.message, true)); toast('Sigue los pasos en la ventana que se abrió; Kitsu detectará la conexión solo.'); waitLogin(); }
+  if (t.id === 'ghLoginBtn') { ghModal({ state: 'start' }); await call('ghLogin').catch((er) => ghModal({ state: 'error', text: er.message })); }
   if (t.id === 'ghReload') loadAccount();
   if (t.dataset && t.dataset.openproj) { switchTab('work'); selectProject(t.dataset.openproj); }
   if (t.dataset && t.dataset.clone) { t.disabled = true; t.textContent = 'Clonando…'; try { const p = await call('ghClone', { repo: t.dataset.clone }); S.projects = await call('projects'); await selectProject(p.id); toast('Clonado en ' + p.folder); loadRepos(); loadGithub(); } catch (er) { toast(er.message, true); t.disabled = false; t.textContent = 'Clonar y abrir'; } }
   if (t.id === 'ghCreateRepo') { try { const r = await call('ghCreateRepo', { id: S.pid, isPrivate: true }); if (r) { toast('Repositorio creado en GitHub'); loadGithub(); loadRepos(); } } catch (er) { toast(er.message, true); } }
 });
 document.addEventListener('input', (e) => { if (e.target.id === 'repoFilter') { clearTimeout(loadRepos.t); loadRepos.t = setTimeout(loadRepos, 300); } });
+// ---- Conectar con GitHub: el código de un solo uso, visible y copiado ----
+function ghModal(ev) {
+  let m = $('#ghModal');
+  if (!m) { m = document.createElement('div'); m.id = 'ghModal'; m.className = 'ghm-veil'; document.body.appendChild(m); }
+  m.hidden = false;
+  const close = '<button class="ghost" data-ghm="close">Cerrar</button>';
+  if (ev.state === 'start') m.innerHTML = `<div class="ghm"><div class="ghm-ic">🐙</div><h3>Conectando con GitHub…</h3><p class="muted">Pidiendo un código de un solo uso a GitHub.</p><div class="spin"></div></div>`;
+  if (ev.state === 'code') m.innerHTML = `<div class="ghm"><div class="ghm-ic">🐙</div><h3>Escribe este código en GitHub</h3>
+    <div class="ghcode">${ev.code.split('').map((c) => c === '-' ? '<i>-</i>' : `<b>${esc(c)}</b>`).join('')}</div>
+    <p class="muted">Ya está <b>copiado</b>: en la página de GitHub pulsa en la primera casilla y pega con <kbd>Ctrl</kbd>+<kbd>V</kbd>, luego <b>Continue</b> y <b>Authorize</b>.</p>
+    <div class="row" style="justify-content:center"><button class="primary" data-ghm="open" data-url="${esc(ev.url)}">Abrir github.com/login/device</button><button class="ghost" data-ghm="copy" data-code="${esc(ev.code)}">📋 Copiar otra vez</button></div>
+    <div class="ghwait"><div class="spin sm"></div> Esperando a que autorices en GitHub… Kitsu lo detecta solo.</div>
+    <div class="row" style="justify-content:center"><button class="ghost sm" data-ghm="cancel">Cancelar</button></div></div>`;
+  if (ev.state === 'done') { m.innerHTML = `<div class="ghm"><div class="ghm-ic ok">✔</div><h3>GitHub conectado${ev.user ? ' como ' + esc(ev.user) : ''}</h3><p class="muted">Kitsu ya puede ver tus repos, issues y PR, clonar, hacer commits y push (publicar siempre te pide confirmación). El token lo guarda GitHub CLI de forma segura y nunca llega al modelo.</p><div class="row" style="justify-content:center">${close}</div></div>`; loadAccount(); loadGithub(); }
+  if (ev.state === 'error') m.innerHTML = `<div class="ghm"><div class="ghm-ic bad">!</div><h3>No se completó</h3><p class="muted">${esc(ev.text || '')}</p><div class="row" style="justify-content:center"><button class="primary" id="ghLoginBtn">Intentar de nuevo</button>${close}</div></div>`;
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-ghm]'); if (!b) { if (e.target.id === 'ghModal') $('#ghModal').hidden = true; return; }
+  const a = b.dataset.ghm;
+  if (a === 'open') call('openExternal', { url: b.dataset.url });
+  if (a === 'copy') { navigator.clipboard.writeText(b.dataset.code).then(() => toast('📋 Código copiado')).catch(() => {}); }
+  if (a === 'cancel') { call('ghLoginCancel').catch(() => {}); $('#ghModal').hidden = true; }
+  if (a === 'close') $('#ghModal').hidden = true;
+});
 function waitLogin() { let n = 0; const iv = setInterval(async () => { n++; const a = await call('ghAccount').catch(() => null); if ((a && a.auth) || n > 60) { clearInterval(iv); loadAccount(); loadGithub(); if (a && a.auth) toast('✔ GitHub conectado'); } }, 4000); }
 
 async function loadGithub() {
@@ -566,7 +591,7 @@ $('#ghRefresh').addEventListener('click', loadGithub);
 document.addEventListener('click', async (e) => {
   const t = e.target;
   if (t.dataset && t.dataset.install) { await call('installTool', { which: t.dataset.install }).catch((er) => toast(er.message, true)); }
-  if (t.id === 'ghLogin') call('github', { id: S.pid, what: 'login' });
+  if (t.id === 'ghLogin') { ghModal({ state: 'start' }); call('ghLogin').catch((er) => ghModal({ state: 'error', text: er.message })); }
   if (t.dataset && t.dataset.issue) {
     const iss = await call('github', { id: S.pid, what: 'issue', arg: t.dataset.issue }).catch(() => null);
     switchTab('work'); setMode('agent');

@@ -424,7 +424,7 @@ module.exports = function createProject(ctx) {
     if (what === 'commit') return ws.tools.git_commit({ message: arg });
     if (what === 'push') return ws.tools.git_push({});
     if (what === 'pr') return ws.tools.gh_pr_create(arg || {});
-    if (what === 'login') { openTerminal(p.folder, 'gh auth login', 'GitHub · iniciar sesión'); return true; }
+    if (what === 'login') return ghLogin();
     throw new Error('Acción desconocida');
   }
   function openTerminal(folder, command, title) {
@@ -496,12 +496,44 @@ module.exports = function createProject(ctx) {
     store.update(p.id, { repo: (who.user ? who.user.login : '') + '/' + nm });
     return { ok: true, url: r.out.trim() };
   }
+  // Inicio de sesión en GitHub dentro de Kitsu: muestra el código de un solo uso, lo copia, abre la página de GitHub
+  // y detecta solo cuando autorizas. El token lo guarda GitHub CLI en el almacén seguro de Windows: nunca llega al modelo.
+  let ghProc = null;
   function ghLogin() {
     refreshPath();
-    if (!which('gh')) throw new Error('Instala primero GitHub CLI (botón Instalar gh).');
-    openTerminal(os.homedir(), 'gh auth login --web --git-protocol https --hostname github.com && gh auth setup-git', 'Conectar Kitsu con GitHub');
+    const gh = which('gh');
+    if (!gh) throw new Error('Instala primero GitHub CLI (botón Instalar gh).');
+    if (ghProc) { const pr = ghProc; ghProc = null; killTree(pr); }
+    const p = spawn(gh, ['auth', 'login', '--hostname', 'github.com', '--git-protocol', 'https', '--web', '--skip-ssh-key'], { windowsHide: true, env: { ...process.env, GH_PROMPT_DISABLED: '', NO_COLOR: '1', GH_NO_UPDATE_NOTIFIER: '1', BROWSER: 'none' } });
+    ghProc = p;
+    let buf = '', sent = false;
+    const onData = (d) => {
+      buf += d.toString();
+      const m = /one-time code[^A-Z0-9]*([A-Z0-9]{4}-[A-Z0-9]{4})/i.exec(buf);   // «code: XXXX-XXXX» o «code (XXXX-XXXX) copied»
+      if (m && !sent) {
+        sent = true;
+        emit({ type: 'gh-login', state: 'code', code: m[1].toUpperCase(), url: 'https://github.com/login/device' });
+        try { require('electron').clipboard.writeText(m[1].toUpperCase()); } catch (e) {}
+        try { p.stdin.write('\n'); } catch (e) {}                  // «Press Enter to open github.com…»
+        if (ctx.openExternal && !process.env.KITSU_SMOKE) ctx.openExternal('https://github.com/login/device');
+      }
+    };
+    p.stdout.on('data', onData); p.stderr.on('data', onData);
+    p.on('close', async (code) => {
+      if (ghProc === p) ghProc = null;
+      const a = await ghAccount().catch(() => ({ auth: false }));
+      if (a.auth) {
+        await new Promise((r) => execFile(gh, ['auth', 'setup-git'], { windowsHide: true }, () => r()));
+        emit({ type: 'gh-login', state: 'done', user: (a.user && a.user.login) || '' });
+      } else emit({ type: 'gh-login', state: 'error', text: code === null ? 'Cancelado' : (buf.split(/\r?\n/).filter((l) => /error|failed|denied|expired/i.test(l)).pop() || 'No se completó el inicio de sesión. Vuelve a intentarlo.') });
+    });
+    p.on('error', (e) => emit({ type: 'gh-login', state: 'error', text: e.message }));
+    setTimeout(() => { if (ghProc === p && !sent) emit({ type: 'gh-login', state: 'error', text: 'GitHub CLI no mostró el código: ' + buf.slice(-200) }); }, 20000);
+    setTimeout(() => { if (ghProc === p) killTree(p); }, 15 * 60 * 1000);   // el código caduca a los 15 min
     return true;
   }
+  const killTree = (pr) => { try { if (process.platform === 'win32') require('child_process').spawnSync('taskkill', ['/PID', String(pr.pid), '/T', '/F'], { windowsHide: true }); else pr.kill(); } catch (e) {} };
+  function ghLoginCancel() { if (ghProc) { const pr = ghProc; ghProc = null; killTree(pr); } return true; }
   async function saveDesign({ html, name }) {
     const f = ctx.saveFile ? await ctx.saveFile((name || 'diseño-kitsu') + '.html') : '';
     if (!f) return '';
@@ -571,7 +603,7 @@ module.exports = function createProject(ctx) {
     addKnowledge: async ({ id, paths }) => { const out = []; for (const f of paths || []) { const d = await knowledge.extract(f, { python: ctx.pythonExe && ctx.pythonExe() }); store.addKnowledge(id, d); out.push({ name: d.name, error: d.error || '', chars: (d.text || '').length }); } return out; },
     removeKnowledge: ({ id, kid }) => { store.removeKnowledge(id, kid); return true; },
     github: ({ id, what, arg }) => github(id, what, arg),
-    ghAccount: () => ghAccount(), ghRepos: (a) => ghRepos(a), ghClone: (a) => ghClone(a), ghCreateRepo: (a) => ghCreateRepo(a), ghLogin: () => ghLogin(),
+    ghAccount: () => ghAccount(), ghRepos: (a) => ghRepos(a), ghClone: (a) => ghClone(a), ghCreateRepo: (a) => ghCreateRepo(a), ghLogin: () => ghLogin(), ghLoginCancel: () => ghLoginCancel(),
     saveDesign: (a) => saveDesign(a),
     ensureDefault: () => { let p = store.list().find((x) => x.isDefault); if (!p) { p = store.create({ name: 'Chat rápido' }); p = store.update(p.id, { isDefault: true }); } return p; },
     installTool: ({ which: w }) => installTool(w),

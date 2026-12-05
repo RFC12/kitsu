@@ -391,3 +391,18 @@ button.brand:hover .brand-cog { opacity: 1; transform: rotate(60deg); }
 .on > .lc { color: var(--on-accent); background: var(--fox); }
 .hwact { display: flex; gap: 5px; margin-top: 8px; } .hwact button { flex: 1; border: 1px solid var(--line); background: var(--panel2); color: var(--text); border-radius: 8px; padding: 4px 6px; font-size: 10.5px; cursor: pointer; white-space: nowrap; } .hwact button:hover { border-color: var(--fox); }
 .tlbar { height: 6px; border-radius: 9px; background: var(--line); overflow: hidden; margin: 6px 0 2px; } .tlbar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--fox), var(--fox2)); transition: width .4s; }
+
+/* Conectar con GitHub */
+.ghm-veil { position: fixed; inset: 0; z-index: 95; background: rgba(0, 0, 0, .45); backdrop-filter: blur(2px); display: grid; place-items: center; }
+.ghm-veil[hidden] { display: none; }
+.ghm { width: min(520px, 92vw); background: var(--bg2); border: 1px solid var(--line2); border-radius: 18px; padding: 24px; text-align: center; box-shadow: 0 30px 80px rgba(0, 0, 0, .4); animation: pzin .2s ease; }
+.ghm h3 { margin: 6px 0 8px; } .ghm .row { margin-top: 12px; gap: 8px; }
+.ghm-ic { width: 56px; height: 56px; border-radius: 16px; margin: 0 auto; display: grid; place-items: center; font-size: 28px; background: var(--panel2); border: 1px solid var(--line); }
+.ghm-ic.ok { background: rgba(60, 207, 145, .15); color: #3ccf91; border-color: rgba(60, 207, 145, .4); } .ghm-ic.bad { background: rgba(255, 93, 108, .12); color: #ff5d6c; }
+.ghcode { display: flex; justify-content: center; gap: 6px; margin: 16px 0 10px; user-select: all; }
+.ghcode b { width: 44px; height: 54px; display: grid; place-items: center; font: 700 26px Consolas, 'Cascadia Mono', monospace; border: 1px solid var(--foxline); border-radius: 10px; background: var(--foxglow); color: var(--text); }
+.ghcode i { font-style: normal; font-size: 26px; color: var(--muted); align-self: center; }
+.ghwait { display: flex; gap: 8px; align-items: center; justify-content: center; margin-top: 14px; color: var(--muted); font-size: 12.5px; }
+.spin { width: 26px; height: 26px; border-radius: 50%; border: 3px solid var(--line2); border-top-color: var(--fox); margin: 14px auto 0; animation: spin .8s linear infinite; } .spin.sm { width: 14px; height: 14px; border-width: 2px; margin: 0; }
+@keyframes spin { to { transform: rotate(360deg); } }
+kbd { font: 11px Consolas, monospace; border: 1px solid var(--line2); border-radius: 5px; padding: 1px 5px; background: var(--panel); }
