@@ -10,9 +10,10 @@
 <div id="app">
   <!-- Barra de título -->
   <header class="titlebar">
-    <div class="brand"><span class="logo">🦊</span><b>Kitsu</b><span class="sub">Modo Proyecto</span></div>
+    <button class="brand" id="brandBtn" title="Personalizar Kitsu"><span class="logo" id="brandLogo">🦊</span><b>Kitsu</b><span class="sub">Modo Proyecto</span><span class="brand-cog">⚙</span></button>
     <div class="runpill" id="runpill" title="Cliente · modelo · dónde se ejecuta"><i class="dot"></i><span id="runpillText">Kitsu Agente · — · local</span></div>
     <div class="tb-right">
+      <button class="themebtn" id="langBtn" title="Idioma del asistente">🌐 <span id="langLbl">ES</span></button>
       <button class="themebtn" id="themeBtn" title="Tema y color">🎨 Tema</button>
       <span class="ollama" id="ollamaState"><i class="dot"></i>Ollama</span>
       <button class="wbtn" data-w="min" title="Minimizar">&#8212;</button>
@@ -197,6 +198,8 @@
   </div>
 </div>
 <div class="themepop" id="themePop" hidden></div>
+<div class="themepop langpop" id="langPop" hidden></div>
+<div class="pz-veil" id="pzVeil" hidden><aside class="pz" id="pzPanel"></aside></div>
 <div class="toast" id="toast" hidden></div>
 <script src="project.js"></script>
 </body>

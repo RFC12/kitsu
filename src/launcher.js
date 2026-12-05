@@ -9,7 +9,19 @@ const EMO_END = /\s*((?:\p{Extended_Pictographic}|️|‍)+)\s*$/u;
 let M = null, cat = localStorage.getItem('ln:cat') || '', sel = -1, flat = [];
 
 // Tema compartido con el modo Proyecto
-try { const t = JSON.parse(localStorage.getItem('kitsu:theme')) || {}; document.documentElement.dataset.theme = t.theme || 'dark'; document.documentElement.dataset.accent = t.accent || 'fox'; } catch (e) {}
+function applyTheme() {
+  try {
+    const t = JSON.parse(localStorage.getItem('kitsu:theme')) || {}; const r = document.documentElement;
+    r.dataset.theme = t.theme === 'auto' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : (t.theme || 'dark');
+    r.dataset.accent = t.accent || 'fox';
+    const m = /^#?([0-9a-f]{6})$/i.exec(t.custom || '');
+    if (m) { const n = parseInt(m[1], 16), rgb = [n >> 16 & 255, n >> 8 & 255, n & 255]; r.style.setProperty('--fox', t.custom); r.style.setProperty('--fox2', `rgb(${rgb.map((v) => Math.round(v + (255 - v) * 0.35))})`); r.style.setProperty('--glow', `rgba(${rgb},.18)`); }
+    else ['--fox', '--fox2', '--glow'].forEach((v) => r.style.removeProperty(v));
+    const av = document.querySelector('.av span'); if (av) av.textContent = t.avatar || '🦊';
+    if (t.motion === 'off') r.style.setProperty('--motion', '0'); 
+  } catch (e) {}
+}
+applyTheme();
 
 function parse(label) {
   let l = String(label || '').trim(), icon = '', sub = '';
@@ -120,7 +132,7 @@ K.on('ln:model', (m) => {
   M = m; render();
   if (!$('#q').value) search('');
   const sh = $('#shell'); sh.classList.remove('in'); void sh.offsetWidth; sh.classList.add('in');
-  try { const t = JSON.parse(localStorage.getItem('kitsu:theme')) || {}; document.documentElement.dataset.theme = t.theme || 'dark'; document.documentElement.dataset.accent = t.accent || 'fox'; } catch (e) {}
+  applyTheme();
   status(); setTimeout(() => $('#q').focus(), 30);
   void fresh;
 });

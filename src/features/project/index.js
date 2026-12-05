@@ -23,6 +23,9 @@ const { createPcWorkspace } = require('./pc');
 const CHAT_SYS = `Eres Kitsu, un asistente experto que trabaja 100 % en local en el PC del usuario. Ayudas con cualquier tarea: escribir y editar textos (correos, informes, guiones, publicaciones), analizar documentos, datos e imágenes, programar y explicar código, traducir, hacer lluvia de ideas, debatir enfoques y enseñar paso a paso.
 Responde en el idioma del usuario (español por defecto), con estructura clara (títulos, listas, tablas en Markdown y bloques de código cuando ayuden). Sé completo pero sin relleno. Si usas los archivos del proyecto, di de cuál sale la información.
 PRECISIÓN: nunca inventes datos, cifras, fechas, nombres, versiones, precios, enlaces ni citas. Si no lo sabes con seguridad, dilo claramente. Si la respuesta depende de información actual (noticias, precios, versiones, resultados, quién ocupa un cargo…) y no tienes fuentes web en el contexto, avisa de que tu conocimiento puede estar desactualizado y sugiere activar 🌐 Internet.`;
+const LANG = require('../lang');
+const langOf = () => { const c = (typeof cfgRef === 'function' ? cfgRef() : {}); return c.lang || c.langEff || 'es'; };
+let cfgRef = null;
 const today = () => { const d = new Date(); return d.toLocaleDateString('es', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }) + ', ' + d.toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' }); };
 
 const DESIGN_SYS = `
@@ -50,6 +53,7 @@ module.exports = function createProject(ctx) {
   const pending = new Map(); // confirmaciones pendientes
   const emit = (ev) => { try { ctx.send(ev); } catch (e) {} };
   const cfg = () => ctx.getConfig() || {};
+  cfgRef = cfg;
 
   // ---- node para proyectos aunque Node.js no esté instalado: usa el motor de Kitsu ----
   let nodeShim = '';
@@ -148,7 +152,8 @@ module.exports = function createProject(ctx) {
       let result;
       try {
         // «Razonar» con el modelo principal instruct → usa su variante que razona (si está instalada)
-        if ((think !== undefined ? think : c.projThink) && c.thinkModel && modelName === c.mainModel && mode !== 'agent') modelName = c.thinkModel;
+        const route0 = routeInfo ? routeInfo.route : router.classify(text, { attachments: att }).route;
+        if ((think !== undefined ? think : c.projThink) && c.thinkModel && modelName === c.mainModel && mode !== 'agent' && !['pc', 'translate', 'agent', 'vision'].includes(route0)) { modelName = c.thinkModel; emit({ type: 'note', projectId, text: '💭 Razonar activado: uso ' + c.thinkModel + ' (más lento, piensa antes de responder)' }); }
         const pl = await plan(modelName, mode === 'agent' ? 16384 : 8192);
         emit({ type: 'plan', projectId, model: modelName, numCtx: pl.numCtx, fit: pl.fit.label, where: pl.fit.where, warn: pl.warn, client: 'Kitsu Agente', location: 'local · 127.0.0.1:11434' });
         const eng = engine || c.projEngine || 'kitsu';
@@ -165,7 +170,7 @@ module.exports = function createProject(ctx) {
         else if (mode === 'agent') result = await runAgent(p, t, text, att, pl, { reviewer: reviewer !== undefined ? reviewer : (p.reviewer || c.projReviewer), think: think !== undefined ? think : !!c.projThink, abort });
         else {
           const style = routeInfo ? routeInfo.route : router.classify(text, { attachments: att }).route;
-          if (style === 'translate' && ctx.translateFile) result = await runTranslate(p, text, attachments || [], (routeInfo && routeInfo.target) || router.targetLang(router.norm ? router.norm(text) : text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')), { abort });
+          if (style === 'translate' && ctx.translateFile) result = await runTranslate(p, text, attachments || [], (routeInfo && routeInfo.target) || router.targetLang(router.norm(text)) || LANG.LANGS[langOf()].tl, { abort });
           else if (style === 'pc' && cfg().pcAccess !== false) result = await runPc(p, t, text, att, pl, { abort, web: c.projWeb !== false });
           else result = await runChat(p, t, text, att, pl, { think: think !== undefined ? think : !!c.projThink, web: !!web && c.projWeb !== false, abort, style });
         }
@@ -193,7 +198,7 @@ module.exports = function createProject(ctx) {
     if (p.instructions) task = `Instrucciones del proyecto: ${p.instructions}\n\nTarea: ${text}`;
     const docs = att.filter((a) => a.text).map((a) => `--- Adjunto: ${a.name} ---\n${a.text.slice(0, 12000)}`);
     if (docs.length) task += '\n\n' + docs.join('\n\n');
-    const report = await agent.runTask({ ws, task, model: pl.model.name, numCtx: pl.numCtx, numThread: pl.numThread, keepAlive: pl.keepAlive, think, maxSteps: +cfg().projMaxSteps || 40,
+    const report = await agent.runTask({ ws, task, lang: langOf(), model: pl.model.name, numCtx: pl.numCtx, numThread: pl.numThread, keepAlive: pl.keepAlive, think, maxSteps: +cfg().projMaxSteps || 40,
       history, signal: abort.signal, isGaming: () => ctx.isGaming && ctx.isGaming() && !run.ignoreGaming, onEvent: (e) => emit({ ...e, projectId: p.id }) });
     let rev = null;
     if (reviewer && reviewer !== pl.model.name && report.status === 'ok' && !abort.signal.aborted) {
@@ -208,7 +213,7 @@ module.exports = function createProject(ctx) {
           // Si el revisor encuentra un problema real, el autor tiene UNA ronda para corregirlo.
           if (rev.verdict === 'cambios' && rev.issues.length && !abort.signal.aborted) {
             emit({ type: 'note', projectId: p.id, text: 'El revisor pidió cambios: el modelo principal los atiende.' });
-            const fix = await agent.runTask({ ws, task: `${task}\n\nUn revisor encontró estos problemas en tu cambio:\n- ${rev.issues.join('\n- ')}\nCorrígelos, vuelve a verificar y termina.`, model: pl.model.name, numCtx: pl.numCtx, numThread: pl.numThread, keepAlive: pl.keepAlive, think, maxSteps: 20, signal: abort.signal, onEvent: (e) => emit({ ...e, projectId: p.id }) });
+            const fix = await agent.runTask({ ws, task: `${task}\n\nUn revisor encontró estos problemas en tu cambio:\n- ${rev.issues.join('\n- ')}\nCorrígelos, vuelve a verificar y termina.`, lang: langOf(), model: pl.model.name, numCtx: pl.numCtx, numThread: pl.numThread, keepAlive: pl.keepAlive, think, maxSteps: 20, signal: abort.signal, onEvent: (e) => emit({ ...e, projectId: p.id }) });
             fix.firstPass = { summary: report.summary, verification: report.verification };
             Object.assign(report, fix, { ms: report.ms + fix.ms, commands: report.commands.concat(fix.commands) });
           }
@@ -259,7 +264,7 @@ module.exports = function createProject(ctx) {
     const t0 = Date.now(); let lines = 0;
     const prev = t.messages.slice(0, -1).filter((m) => m.role === 'assistant').slice(-1)[0];
     const task = text + (prev && /^(y |ahora|también|tambien|sigue|continúa|continua|arregla eso|hazlo)/i.test(text.trim()) ? '\n\nContexto de la tarea anterior: ' + String(prev.content || '').slice(0, 800) : '') +
-      '\n\nResponde y explica en español. Al terminar, resume qué archivos cambiaste y cómo lo verificaste.';
+      `\n\nAnswer and explain in ${LANG.LANGS[langOf()].en}. When done, summarize which files you changed and how you verified it.`;
     const r = await engines.runTask(id, { folder: p.folder, task, model: pl.model.name, signal: abort.signal, numCtx: +cfg().projEngineCtx || Math.max(8192, +cfg().ollamaCtx || 16384),
       onLine: (l) => { if (lines++ < 4000) emit({ type: 'engine-line', projectId: p.id, engine: id, kind: l.kind, text: String(l.text).slice(0, 2000) }); } });
     const files = changedSince(p.folder, t0);
@@ -271,13 +276,13 @@ module.exports = function createProject(ctx) {
 
   // Asistente de PC: herramientas reales sobre Windows (lectura libre; cambios con permiso)
   async function runPc(p, t, text, att, pl, { abort, web }) {
-    const ws = createPcWorkspace({ confirm, python: ctx.pythonExe && ctx.pythonExe(), openPath: ctx.openPath, openExternal: ctx.openExternal,
+    const ws = createPcWorkspace({ lang: langOf(), confirm, python: ctx.pythonExe && ctx.pythonExe(), openPath: ctx.openPath, openExternal: ctx.openExternal,
       web: web ? createWeb({ signal: abort.signal }) : null, onEvent: (e) => emit({ ...e, projectId: p.id }),
       vision: (imgs, q) => vision.describe(imgs, q, { signal: abort.signal }), translateFile: ctx.translateFile, beforeShot: ctx.beforeShot, afterShot: ctx.afterShot, images: att.filter((a) => a.image).map((a) => a.image) });
     run.ws = ws;
     const history = t.messages.slice(0, -1).slice(-6).map((m) => ({ role: m.role, content: String(m.report ? m.report.summary : m.content).slice(0, 1500) }));
     const steps = [];
-    const rep = await agent.runTask({ ws, task: text, model: pl.model.name, numCtx: pl.numCtx, numThread: pl.numThread, keepAlive: pl.keepAlive, maxSteps: /optimiz|arregl|solucion|haz que|hasta que|repara|no (abre|inicia|funciona)|lento|fps|instala|actualiza/i.test(text) ? 40 : 14, history, signal: abort.signal,
+    const rep = await agent.runTask({ ws, task: text, lang: langOf(), model: pl.model.name, numCtx: pl.numCtx, numThread: pl.numThread, keepAlive: pl.keepAlive, maxSteps: /optimiz|arregl|solucion|haz que|hasta que|repara|no (abre|inicia|funciona)|lento|fps|instala|actualiza/i.test(text) ? 40 : 14, history, signal: abort.signal,
       isGaming: () => false, onEvent: (e) => { if (e.type === 'tool') steps.push({ name: e.name, args: e.args }); if (e.type === 'tool-result' && steps.length) steps[steps.length - 1].ok = e.ok; emit({ ...e, projectId: p.id }); } });
     const content = rep.summary || (rep.status === 'stopped' ? 'Detenido.' : 'No pude completar la consulta.');
     return { role: 'assistant', content, pc: { steps, ms: rep.ms, tps: rep.tps, status: rep.status }, model: pl.model.name, at: Date.now(), stats: { ms: rep.ms, tps: rep.tps, tokens: rep.evalTokens } };
@@ -303,7 +308,7 @@ module.exports = function createProject(ctx) {
     }
     const ctxParts = knowledge.select(attDocs.concat(kdocs), text, budgetChars);
     const extra = style === 'design' ? DESIGN_SYS : style === 'creative' ? CREATIVE_SYS : '';
-    const sys = [{ role: 'system', content: CHAT_SYS + '\nFecha y hora actuales del PC: ' + today() + '.' + extra + (web ? (webCtx ? GROUNDED_SYS : '\n\nSe intentó buscar en internet pero no hubo resultados: dilo y no inventes datos actuales.') : '') + (p.instructions ? '\n\nInstrucciones del proyecto "' + p.name + '": ' + p.instructions : '') }];
+    const sys = [{ role: 'system', content: CHAT_SYS + '\n' + LANG.instruction(langOf()) + '\nFecha y hora actuales del PC: ' + today() + '.' + extra + (web ? (webCtx ? GROUNDED_SYS : '\n\nSe intentó buscar en internet pero no hubo resultados: dilo y no inventes datos actuales.') : '') + (p.instructions ? '\n\nInstrucciones del proyecto "' + p.name + '": ' + p.instructions : '') }];
     if (webCtx) sys.push({ role: 'system', content: webCtx });
     if (ctxParts.length) sys.push({ role: 'system', content: 'Información de los archivos del proyecto y adjuntos:\n\n' + ctxParts.map((c) => `### ${c.doc}\n${c.text}`).join('\n\n') });
     const prev = t.messages.slice(0, -1).slice(-12).map((m) => ({ role: m.role, content: String(m.report ? m.report.summary : m.content).slice(0, 4000) }));
@@ -532,6 +537,12 @@ module.exports = function createProject(ctx) {
     models: modelsInfo, toolCheck: ({ name }) => toolCheck(name), pull: ({ name }) => { pull(name); return true; }, cancelPull: () => { if (pullRun) pullRun.abort(); return true; },
     removeModel: async ({ name }) => { const ok = await confirm({ kind: 'delete', title: 'Borrar modelo de Ollama', detail: name + ' (se puede volver a descargar)' }); return ok ? models.remove(name) : false; },
     hardware: ({ force } = {}) => hwInfo(!!force),
+    // Estado en vivo para la tarjeta de hardware: uso de la GPU y dónde está cargada la IA
+    gpuLive: async () => {
+      const [g, l] = await Promise.all([hw.nvidiaSmi().catch(() => []), models.loaded().catch(() => [])]);
+      const m = l[0];
+      return { gpu: g[0] || null, model: m ? { name: m.name, gpuPct: m.size ? Math.round((m.vram / m.size) * 100) : 0, size: m.size } : null, ctx: +cfg().ollamaCtx || 0 };
+    },
     bench: ({ names } = {}) => runBench(names), benchResult: () => readJson(benchFile, null),
     knowledge: ({ id }) => store.knowledge(id),
     addKnowledge: async ({ id, paths }) => { const out = []; for (const f of paths || []) { const d = await knowledge.extract(f, { python: ctx.pythonExe && ctx.pythonExe() }); store.addKnowledge(id, d); out.push({ name: d.name, error: d.error || '', chars: (d.text || '').length }); } return out; },
@@ -581,10 +592,10 @@ module.exports = function createProject(ctx) {
     openExternal: ({ url }) => { if (/^https?:\/\//i.test(url || '') && ctx.openExternal) ctx.openExternal(url); return true; },
     openFolder: ({ id }) => { const p = store.get(id); if (p && p.folder) ctx.openPath(p.folder); return true; },
     openFile: ({ id, file }) => { const p = store.get(id); if (p && p.folder) { const abs = path.resolve(p.folder, file); if (abs.startsWith(path.resolve(p.folder))) ctx.openPath(abs); } return true; },
-    setSettings: (patch) => { const allowed = ['projModel', 'projReviewer', 'projThink', 'projMaxSteps', 'projCtx', 'projAlternate', 'projWeb', 'projEngine']; const o = {}; for (const k of allowed) if (k in (patch || {})) o[k] = patch[k]; ctx.setConfig(o); return settings(); },
+    setSettings: (patch) => { const allowed = ['projModel', 'projReviewer', 'projThink', 'projMaxSteps', 'projCtx', 'projAlternate', 'projWeb', 'projEngine', 'lang', 'foxClick']; const o = {}; for (const k of allowed) if (k in (patch || {})) o[k] = patch[k]; ctx.setConfig(o); return settings(); },
     unloadAll: async () => { for (const m of await models.loaded()) await agent.unloadModel(m.name); return true; }
   };
-  function settings() { const c = cfg(); return { projModel: c.projModel || '', projReviewer: c.projReviewer || '', projThink: !!c.projThink, projMaxSteps: c.projMaxSteps || 40, projCtx: c.projCtx || 'auto', projAlternate: c.projAlternate || 'auto', projWeb: c.projWeb !== false, projEngine: c.projEngine || 'kitsu' }; }
+  function settings() { const c = cfg(); return { projModel: c.projModel || '', projReviewer: c.projReviewer || '', projThink: !!c.projThink, projMaxSteps: c.projMaxSteps || 40, projCtx: c.projCtx || 'auto', projAlternate: c.projAlternate || 'auto', projWeb: c.projWeb !== false, projEngine: c.projEngine || 'kitsu', foxClick: c.foxClick || 'chat', lang: c.lang || '', langEff: c.lang || c.langEff || 'es', langs: LANG.LANGS }; }
 
   async function call(method, args) {
     const fn = api[method];

@@ -14,7 +14,7 @@ const CREATIVE = /\b(poema|poesia|cuento|historia corta|relato|guion|cancion|let
 const REASON = /\b(por que|razona|demuestra|calcula|compara|ventajas y desventajas|pros y contras|decide|estrategia|plan de|diagnostic\w*|analiza a fondo|paso a paso)\b/;
 
 const LANG_WORDS = { ingles: 'Inglés', english: 'Inglés', espanol: 'Español', castellano: 'Español', spanish: 'Español', frances: 'Francés', aleman: 'Alemán', portugues: 'Portugués', italiano: 'Italiano', japones: 'Japonés', chino: 'Chino', coreano: 'Coreano', ruso: 'Ruso', arabe: 'Árabe', neerlandes: 'Neerlandés', holandes: 'Neerlandés', polaco: 'Polaco', turco: 'Turco', hindi: 'Hindi', catalan: 'Catalán' };
-function targetLang(t) { const m = /\b(?:a|al|en|into|to)\s+(ingles|english|espanol|castellano|spanish|frances|aleman|portugues|italiano|japones|chino|coreano|ruso|arabe|neerlandes|holandes|polaco|turco|hindi|catalan)\b/.exec(t) || /\b(ingles|english|espanol|castellano|frances|aleman|portugues|italiano|japones|chino|coreano|ruso|arabe|polaco|turco|hindi|catalan)\b/.exec(t); return m ? LANG_WORDS[m[1]] : 'Español'; }
+function targetLang(t) { const m = /\b(?:a|al|en|into|to)\s+(ingles|english|espanol|castellano|spanish|frances|aleman|portugues|italiano|japones|chino|coreano|ruso|arabe|neerlandes|holandes|polaco|turco|hindi|catalan)\b/.exec(t) || /\b(ingles|english|espanol|castellano|frances|aleman|portugues|italiano|japones|chino|coreano|ruso|arabe|polaco|turco|hindi|catalan)\b/.exec(t); return m ? LANG_WORDS[m[1]] : ''; }   // '' = el idioma de Kitsu
 /** Clasifica la petición. ctx: { attachments:[{kind,image,text}], hasFolder, files:[rutas del proyecto] } */
 function classify(text, ctx = {}) {
   const t = norm(text);

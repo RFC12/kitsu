@@ -153,13 +153,13 @@ function msgHtml(m) {
     return `<div class="msg user"><div class="av">🙂</div><div class="bubble"><div class="who">Tú ${m.mode === 'chat' ? '<span class="chip">💬 chat</span>' : '<span class="chip">🤖 agente</span>'}</div><div class="text">${esc(m.content)}</div>${(m.attachments || []).length ? '<div class="atts">' + m.attachments.map((a) => `<span class="chip ${a.error ? 'bad' : ''}">📎 ${esc(a.name)}</span>`).join('') + '</div>' : ''}</div></div>`;
   }
   const head = `<div class="who"><b>Kitsu</b>${m.route ? `<span class="chip" title="${esc(m.route.why + ' · ' + m.route.modelWhy)}">🧭 ${esc(m.route.label)}</span>` : ''}<span class="chip fox">${esc(m.engine ? m.engine.name : m.report ? 'Kitsu Agente' : 'Kitsu Chat')} · ${esc(m.model || '')} · local</span>${m.stats ? `<span class="chip">${(m.stats.tps || 0).toFixed(1)} tok/s · ${fmtMs(m.stats.ms || 0)}</span>` : ''}${m.stats && m.stats.sources && m.stats.sources.length ? `<span class="chip">📚 ${esc(m.stats.sources.slice(0, 3).join(', '))}</span>` : ''}</div>`;
-  const think = m.thinking ? `<details><summary>Razonamiento</summary><div class="thinkbox">${esc(m.thinking)}</div></details>` : '';
+  const think = m.thinking ? `<details class="thinkd" ${getTheme().think === 'open' ? 'open' : ''}><summary>💭 Razonamiento</summary><div class="thinkbox">${esc(m.thinking)}</div></details>` : '';
   const dz = m.report ? '' : designHtml(m.content);
   const pcSteps = m.pc && m.pc.steps && m.pc.steps.length ? `<details class="pcsteps"><summary>🖥️ Lo que revisé en tu PC (${m.pc.steps.length} ${m.pc.steps.length === 1 ? 'paso' : 'pasos'})</summary><div class="list">${m.pc.steps.map((st) => `<div class="li"><span>${ICON[st.name] || '•'}</span><span class="t">${esc(NAME[st.name] || st.name)} <span class="muted sm">${esc(argLine(st.name, st.args))}</span></span><span class="${st.ok === false ? 'badc' : 'okc'}">${st.ok === false ? '✖' : '✔'}</span></div>`).join('')}</div></details>` : '';
   const engBox = m.engine ? `<div class="engbox">${m.engine.diff ? `<details><summary>± Ver los cambios (diff)</summary><div class="md">${md('```diff\n' + m.engine.diff + '\n```')}</div></details>` : ''}<details><summary>▶ Salida completa de ${esc(m.engine.name)} · código ${esc(m.engine.code)}</summary><div class="englog"><span class="cmd">$ ${esc(m.engine.cmd || '')}</span>\n${esc(m.engine.log || '')}</div></details></div>` : '';
   const filesBox = (m.files || []).length ? `<div class="tfiles">${m.files.map((f) => `<div class="tfile">${f.image ? `<img src="${esc(f.image)}" alt="">` : `<div class="ticon">📄</div>`}<div class="tmeta"><b>${esc(f.name)}</b><span class="muted sm">traducido de ${esc(f.from)}</span><div class="row"><button class="primary" data-lopen="${esc(f.path)}">Abrir</button><button class="ghost" data-lreveal="${esc(f.path)}">Mostrar en la carpeta</button></div></div></div>`).join('')}</div>` : '';
   const body = filesBox ? `<div class="md">${md(m.content)}</div>` + filesBox : m.engine ? `<div class="md">${md(m.content)}</div>` + engBox : m.report ? reportHtml(m) : pcSteps ? `<div class="md">${md(m.content)}</div>` + pcSteps : dz ? dz + `<div class="md">${md(String(m.content).replace(/```(?:html|svg)\s*\n[\s\S]*?```/i, ''))}</div><details><summary>Ver el código del diseño</summary><div class="md">${md((/```(?:html|svg)\s*\n[\s\S]*?```/i.exec(m.content) || [''])[0])}</div></details>` : `<div class="md">${md(m.content)}</div>`;
-  return `<div class="msg assistant"><div class="av">🦊</div><div class="bubble">${head}${think}${body}</div></div>`;
+  return `<div class="msg assistant"><div class="av">${esc(getTheme().avatar || '🦊')}</div><div class="bubble">${head}${think}${body}</div></div>`;
 }
 function reportHtml(m) {
   const r = m.report;
@@ -184,11 +184,11 @@ function liveStart(ev) {
   const feed = $('#feed');
   if (feed.querySelector('.hero')) feed.innerHTML = '';
   const d = document.createElement('div'); d.className = 'msg assistant'; d.id = 'liveMsg';
-  d.innerHTML = `<div class="av">🦊</div><div class="bubble"><div class="who"><b>Kitsu</b><span class="chip fox" id="liveChip">${esc(ev.mode === 'chat' ? 'Kitsu Chat' : 'Kitsu Agente')} · ${esc(ev.model)} · local</span><span class="chip" id="liveState">pensando…</span></div><div class="thinkbox" id="liveThink" hidden></div><div class="md" id="liveText"></div></div>`;
+  d.innerHTML = `<div class="av">${esc(getTheme().avatar || '🦊')}</div><div class="bubble"><div class="who"><b>Kitsu</b><span class="chip fox" id="liveChip">${esc(ev.mode === 'chat' ? 'Kitsu Chat' : 'Kitsu Agente')} · ${esc(ev.model)} · local</span><span class="chip" id="liveState">pensando…</span></div><details class="livethink thinkd" id="liveThinkWrap" hidden ${getTheme().think === 'open' ? 'open' : ''}><summary id="liveThinkSum">💭 Pensando…</summary><div class="thinkbox" id="liveThink"></div></details><div class="md" id="liveText"></div></div>`;
   feed.appendChild(d); feed.scrollTop = feed.scrollHeight;
 }
 function liveDelta(t) { if (!S.live) return; S.live.text += t; const el = $('#liveText'); if (el) { el.innerHTML = md(S.live.text); const f = $('#feed'); if (f.scrollHeight - f.scrollTop - f.clientHeight < 220) f.scrollTop = f.scrollHeight; } }
-function liveThink(t) { if (!S.live) return; S.live.think += t; const el = $('#liveThink'); if (el) { el.hidden = false; el.textContent = S.live.think.slice(-1500); el.scrollTop = el.scrollHeight; } }
+function liveThink(t) { if (!S.live) return; S.live.think += t; const el = $('#liveThink'), w = $('#liveThinkWrap'); if (el && w) { w.hidden = false; el.textContent = S.live.think.slice(-1500); el.scrollTop = el.scrollHeight; const n = S.live.think.trim().split(/\s+/).length; $('#liveThinkSum').textContent = `💭 Pensando… (${n} palabras · toca para ${w.open ? 'ocultar' : 'ver'})`; } }
 function liveState(t) { const el = $('#liveState'); if (el) el.textContent = t; }
 
 // ---------------- Actividad (inspector) ----------------
@@ -409,7 +409,7 @@ async function loadHw(force) {
     <div class="hwrow"><span class="k">RAM</span><span class="v"><b>${fmtB(h.ram.total)}</b> · ${fmtB(h.ram.free)} libres<div class="bar"><i style="width:${Math.round((1 - h.ram.free / h.ram.total) * 100)}%"></i></div></span></div>
     ${g.map((x) => `<div class="hwrow"><span class="k">GPU</span><span class="v"><b>${esc(x.name)}</b><br>VRAM dedicada: <b>${fmtB(x.vramTotal)}</b>${x.vramFree != null && x.measured && x.vramUsed != null ? ` (${fmtB(x.vramFree)} libres, medido)` : ''} · compartida: hasta ${fmtB(x.sharedMax)} de la RAM <span class="muted sm">(mucho más lenta)</span><br><span class="muted sm">Fuente: ${esc(x.source || '')}</span></span></div>`).join('') || '<div class="hwrow"><span class="k">GPU</span><span class="v">Sin GPU dedicada detectada: los modelos irán por CPU.</span></div>'}
     <div class="hwrow"><span class="k">Disco</span><span class="v"><b>${fmtB(h.disk.free)}</b> libres donde Ollama guarda los modelos <span class="muted sm">(${esc(h.disk.path)})</span></span></div>`;
-  $('#hwMini').innerHTML = `<b>${esc((h.gpuName || 'CPU').replace(/NVIDIA GeForce |AMD Radeon /, ''))}</b> · ${fmtB(h.vram)} VRAM<br>RAM ${fmtB(h.ram.free)} libres de ${fmtB(h.ram.total)}<div class="bar"><i style="width:${Math.round((1 - h.ram.free / h.ram.total) * 100)}%"></i></div>`;
+  renderHwMini(); pollLive();
 }
 $('#hwRefresh').addEventListener('click', () => loadHw(true).then(() => loadModels()));
 const capChips = (m) => [m.tools ? '<span class="chip ok">🛠 herramientas</span>' : '<span class="chip warn">JSON</span>', m.vision ? '<span class="chip">👁 visión</span>' : '', m.thinking ? '<span class="chip">🧠 razona</span>' : ''].join('');
@@ -604,25 +604,126 @@ async function loadFiles() {
 }
 
 // ---------------- Inicio ----------------
-// ---------------- Tema y color ----------------
+// ---------------- Tema, personalización e idioma ----------------
 const THEME_KEY = 'kitsu:theme';
-function applyTheme(t) { const r = document.documentElement; r.dataset.theme = t.theme || 'dark'; r.dataset.accent = t.accent || 'fox'; }
-function getTheme() { try { return JSON.parse(localStorage.getItem(THEME_KEY)) || {}; } catch (e) { return {}; } }
-function setTheme(p) { const t = { ...getTheme(), ...p }; try { localStorage.setItem(THEME_KEY, JSON.stringify(t)); } catch (e) {} applyTheme(t); renderThemePop(); }
+const DEF = { theme: 'dark', accent: 'fox', custom: '', size: 'm', font: 'segoe', density: 'cozy', corners: 'round', bg: 'glow', think: 'fold', bubbles: 'card', width: 'normal', avatar: '🦊', motion: 'on' };
+function getTheme() { try { return { ...DEF, ...(JSON.parse(localStorage.getItem(THEME_KEY)) || {}) }; } catch (e) { return { ...DEF }; } }
+const hex2rgb = (h) => { const m = /^#?([0-9a-f]{6})$/i.exec(h || ''); if (!m) return null; const n = parseInt(m[1], 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; };
+function applyTheme(t) {
+  const r = document.documentElement;
+  const sysDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+  r.dataset.theme = t.theme === 'auto' ? (sysDark ? 'dark' : 'light') : (t.theme || 'dark');
+  r.dataset.accent = t.custom ? 'custom' : (t.accent || 'fox');
+  for (const k of ['size', 'font', 'density', 'corners', 'bg', 'think', 'bubbles', 'width', 'motion']) r.dataset[k] = t[k];
+  const rgb = t.custom && hex2rgb(t.custom);
+  if (rgb) { const lum = (0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]) / 255; const light = rgb.map((v) => Math.round(v + (255 - v) * 0.35)); r.style.setProperty('--fox', t.custom); r.style.setProperty('--fox2', `rgb(${light})`); r.style.setProperty('--foxglow', `rgba(${rgb},.16)`); r.style.setProperty('--foxline', `rgba(${rgb},.5)`); r.style.setProperty('--on-accent', lum > 0.6 ? '#111' : '#fff'); }
+  else ['--fox', '--fox2', '--foxglow', '--foxline', '--on-accent'].forEach((v) => r.style.removeProperty(v));
+  const app = $('#app'); if (app) app.style.zoom = { s: 0.9, m: 1, l: 1.1, xl: 1.22 }[t.size] || 1;
+  if ($('#brandLogo')) $('#brandLogo').textContent = t.avatar || '🦊';
+  document.querySelectorAll('.msg.assistant > .av').forEach((x) => { x.textContent = t.avatar || '🦊'; });
+}
+function setTheme(p) { const t = { ...getTheme(), ...p }; try { localStorage.setItem(THEME_KEY, JSON.stringify(t)); } catch (e) {} applyTheme(t); renderThemePop(); renderPz(); }
 applyTheme(getTheme());
-const ACCENTS = [['fox', '#ff8a3d'], ['violet', '#8b6cff'], ['blue', '#2f86ff'], ['green', '#18b97f'], ['pink', '#e94c9a'], ['mono', 'linear-gradient(135deg,#fff 50%,#111 50%)']];
+if (window.matchMedia) window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => applyTheme(getTheme()));
+const ACCENTS = [['fox', '#ff8a3d', 'Zorro'], ['violet', '#8b6cff', 'Violeta'], ['blue', '#2f86ff', 'Azul'], ['green', '#18b97f', 'Verde'], ['pink', '#e94c9a', 'Rosa'], ['mono', 'linear-gradient(135deg,#fff 50%,#111 50%)', 'Blanco y negro']];
+const THEMES = [['auto', '🖥️ Sistema'], ['dark', '🌙 Oscuro'], ['light', '☀️ Claro'], ['black', '⚫ Negro']];
+const swatches = (t) => ACCENTS.map(([k, c, n]) => `<i data-ac="${k}" title="${n}" style="background:${c}" class="${!t.custom && t.accent === k ? 'on' : ''}"></i>`).join('') + `<label class="custom ${t.custom ? 'on' : ''}" title="Color personalizado" style="${t.custom ? 'background:' + t.custom : ''}"><input type="color" id="customColor" value="${t.custom || '#ff8a3d'}">${t.custom ? '' : '+'}</label>`;
 function renderThemePop() {
   const pop = $('#themePop'); if (!pop || pop.hidden) return;
   const t = getTheme();
-  pop.innerHTML = `<h4>Tema</h4><div class="opts">${[['dark', '🌙 Oscuro'], ['light', '☀️ Claro'], ['black', '⚫ Negro']].map(([k, l]) => `<button data-th="${k}" class="${(t.theme || 'dark') === k ? 'on' : ''}">${l}</button>`).join('')}</div><h4>Color</h4><div class="sw">${ACCENTS.map(([k, c]) => `<i data-ac="${k}" title="${k}" style="background:${c}" class="${(t.accent || 'fox') === k ? 'on' : ''}"></i>`).join('')}</div>`;
+  pop.innerHTML = `<h4>Tema</h4><div class="opts">${THEMES.map(([k, l]) => `<button data-th="${k}" class="${t.theme === k ? 'on' : ''}">${l}</button>`).join('')}</div><h4>Color</h4><div class="sw">${swatches(t)}</div><button class="ghost more" id="pzOpen">⚙ Más opciones de personalización…</button>`;
 }
+// Panel completo de personalización (se abre con el logo de Kitsu o desde «Tema»)
+const seg = (key, opts, t) => `<div class="pzseg">${opts.map(([v, l]) => `<button data-pz="${key}" data-v="${v}" class="${String(t[key]) === v ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+function renderPz() {
+  const box = $('#pzPanel'); if (!box || $('#pzVeil').hidden) return;
+  const t = getTheme(); const L = (S.settings && S.settings.langs) || {}; const cur = (S.settings && S.settings.langEff) || 'es';
+  box.innerHTML = `<div class="pzh"><span class="pzl">${esc(t.avatar)}</span><div><b>Personalizar Kitsu</b><div class="muted sm">Se guarda en este PC y se aplica también al lanzador</div></div><div class="grow"></div><button class="x" id="pzClose" title="Cerrar (Esc)">✕</button></div>
+  <div class="pzbody">
+    <section><h4>Apariencia</h4>
+      <label>Tema</label>${seg('theme', THEMES, t)}
+      <label>Color de acento</label><div class="sw big">${swatches(t)}</div>
+      <label>Fondo</label>${seg('bg', [['plain', 'Liso'], ['glow', 'Resplandor'], ['aurora', 'Aurora'], ['grid', 'Cuadrícula']], t)}
+      <label>Esquinas</label>${seg('corners', [['round', 'Redondeadas'], ['soft', 'Suaves'], ['square', 'Rectas']], t)}
+    </section>
+    <section><h4>Texto y espacio</h4>
+      <label>Tamaño</label>${seg('size', [['s', 'Pequeño'], ['m', 'Normal'], ['l', 'Grande'], ['xl', 'Muy grande']], t)}
+      <label>Tipo de letra</label>${seg('font', [['segoe', 'Segoe UI'], ['system', 'Sistema'], ['rounded', 'Redondeada'], ['mono', 'Monoespaciada']], t)}
+      <label>Densidad</label>${seg('density', [['cozy', 'Cómoda'], ['compact', 'Compacta']], t)}
+    </section>
+    <section><h4>Chat</h4>
+      <label>Razonamiento del modelo</label>${seg('think', [['fold', 'Plegado'], ['open', 'Abierto'], ['hide', 'Oculto']], t)}
+      <label>Mensajes</label>${seg('bubbles', [['card', 'Tarjetas'], ['minimal', 'Minimalista']], t)}
+      <label>Ancho del chat</label>${seg('width', [['normal', 'Normal'], ['wide', 'Ancho'], ['full', 'Completo']], t)}
+      <label>Avatar de Kitsu</label>${seg('avatar', [['🦊', '🦊'], ['🐺', '🐺'], ['🐱', '🐱'], ['🐼', '🐼'], ['🤖', '🤖'], ['✨', '✨']], t)}
+      <label>Animaciones</label>${seg('motion', [['on', 'Activadas'], ['off', 'Reducidas']], t)}
+    </section>
+    <section><h4>Zorro del escritorio</h4>
+      <label>Al hacer clic en Kitsu</label><div class="pzseg">${[['chat', '💬 Abrir el chat'], ['launcher', '🚀 Abrir el lanzador'], ['none', '🙈 No abrir nada']].map(([v, l]) => `<button data-fox="${v}" class="${((S.settings && S.settings.foxClick) || 'chat') === v ? 'on' : ''}">${l}</button>`).join('')}</div>
+      <p class="muted sm">Clic derecho siempre abre el lanzador con todas las funciones.</p>
+    </section>
+    <section><h4>Idioma del asistente</h4><p class="muted sm">Kitsu responde, razona y te explica lo que hace en este idioma. «Automático» usa el de tu Windows.</p>
+      <div class="pzlangs"><button data-lang="" class="${!(S.settings && S.settings.lang) ? 'on' : ''}"><span class="lc">AUTO</span>Windows</button>${Object.entries(L).map(([k, v]) => `<button data-lang="${k}" class="${S.settings && S.settings.lang === k ? 'on' : ''}"><span class="lc">${k.toUpperCase()}</span>${esc(v.name)}</button>`).join('')}</div>
+      <p class="muted sm">Ahora: <b>${esc((L[cur] || {}).name || cur)}</b></p>
+    </section>
+    <div class="row"><button class="ghost" id="pzReset">Restablecer todo</button></div>
+  </div>`;
+}
+function openPz() { $('#themePop').hidden = true; $('#langPop').hidden = true; $('#pzVeil').hidden = false; renderPz(); }
+function closePz() { $('#pzVeil').hidden = true; }
+function renderLangPop() {
+  const pop = $('#langPop'); if (!pop || pop.hidden) return;
+  const L = (S.settings && S.settings.langs) || {};
+  pop.innerHTML = `<h4>Idioma del asistente</h4><div class="langlist"><button data-lang="" class="${!S.settings.lang ? 'on' : ''}"><span class="lc">AUTO</span>Automático (Windows)</button>${Object.entries(L).map(([k, v]) => `<button data-lang="${k}" class="${S.settings.lang === k ? 'on' : ''}"><span class="lc">${k.toUpperCase()}</span>${esc(v.name)}</button>`).join('')}</div>`;
+}
+function updateLangLbl() { const c = (S.settings && S.settings.langEff) || 'es'; $('#langLbl').textContent = c.toUpperCase(); $('#langBtn').title = 'Idioma del asistente: ' + (((S.settings.langs || {})[c] || {}).name || c); }
+async function setLang(code) { S.settings = await call('setSettings', { lang: code }); updateLangLbl(); renderLangPop(); renderPz(); toast('🌐 Kitsu responderá en ' + ((S.settings.langs[S.settings.langEff] || {}).name || S.settings.langEff)); }
+document.addEventListener('input', (e) => { if (e.target.id === 'customColor') setTheme({ custom: e.target.value }); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#pzVeil').hidden) closePz(); });
 document.addEventListener('click', (e) => {
-  if (e.target.closest('#themeBtn')) { const pop = $('#themePop'); pop.hidden = !pop.hidden; renderThemePop(); return; }
-  const inside = !!e.target.closest('#themePop');   // antes de volver a pintar el panel
+  if (e.target.closest('#brandBtn') || e.target.closest('#pzOpen')) { openPz(); return; }
+  if (e.target.id === 'pzClose' || e.target.id === 'pzVeil') { closePz(); return; }
+  if (e.target.id === 'pzReset') { try { localStorage.removeItem(THEME_KEY); } catch (er) {} applyTheme(getTheme()); renderPz(); return; }
+  if (e.target.closest('#themeBtn')) { const pop = $('#themePop'); pop.hidden = !pop.hidden; $('#langPop').hidden = true; renderThemePop(); return; }
+  if (e.target.closest('#langBtn')) { const pop = $('#langPop'); pop.hidden = !pop.hidden; $('#themePop').hidden = true; renderLangPop(); return; }
+  const inside = !!e.target.closest('#themePop, #langPop, #pzPanel');   // antes de volver a pintar
+  const lg = e.target.closest('[data-lang]'); if (lg) { setLang(lg.dataset.lang); }
+  const fx = e.target.closest('[data-fox]'); if (fx) { call('setSettings', { foxClick: fx.dataset.fox }).then((st) => { S.settings = st; renderPz(); toast('Clic en Kitsu: ' + fx.textContent.trim()); }); }
+  const pz = e.target.closest('[data-pz]'); if (pz) setTheme({ [pz.dataset.pz]: pz.dataset.v });
   const th = e.target.closest('[data-th]'); if (th) setTheme({ theme: th.dataset.th });
-  const ac = e.target.closest('[data-ac]'); if (ac) setTheme({ accent: ac.dataset.ac });
-  if (!inside && $('#themePop')) $('#themePop').hidden = true;
+  const ac = e.target.closest('[data-ac]'); if (ac) setTheme({ accent: ac.dataset.ac, custom: '' });
+  if (e.target.closest('.custom') && !e.target.matches('input')) return;
+  if (!inside) { $('#themePop').hidden = true; $('#langPop').hidden = true; }
 });
+
+// ---------------- Tarjeta de hardware: icono de GPU según el fabricante + uso en vivo ----------------
+function gpuVendor(name) {
+  const n = String(name || '').toLowerCase();
+  if (/nvidia|geforce|rtx|gtx|quadro|tesla/.test(n)) return { id: 'nvidia', label: 'NVIDIA', color: '#76b900' };
+  if (/amd|radeon|\brx\b/.test(n)) return { id: 'amd', label: 'AMD', color: '#ed1c24' };
+  if (/intel|arc|iris|uhd/.test(n)) return { id: 'intel', label: 'Intel', color: '#0b74d6' };
+  if (/apple|m[1-4]/.test(n)) return { id: 'apple', label: 'Apple', color: '#a2aaad' };
+  return { id: 'cpu', label: 'CPU', color: '#8b93a7' };
+}
+// Icono propio (tarjeta gráfica genérica) coloreado con el color del fabricante
+const gpuIcon = (c) => `<svg viewBox="0 0 48 32" class="gpuico" aria-hidden="true"><rect x="2" y="5" width="40" height="22" rx="4" fill="${c}" opacity=".18" stroke="${c}" stroke-width="2"/><circle cx="15" cy="16" r="6.5" fill="none" stroke="${c}" stroke-width="2"/><circle cx="15" cy="16" r="2" fill="${c}"/><circle cx="31" cy="16" r="6.5" fill="none" stroke="${c}" stroke-width="2"/><circle cx="31" cy="16" r="2" fill="${c}"/><rect x="42" y="10" width="4" height="12" rx="1" fill="${c}"/><rect x="8" y="27" width="22" height="3" rx="1" fill="${c}"/></svg>`;
+let LIVE = null;
+function renderHwMini() {
+  const h = S.hw; if (!h) return;
+  const name = (h.gpuName || '').replace(/^(NVIDIA GeForce|NVIDIA|AMD Radeon|Intel\(R\))\s*/i, '') || 'Sin GPU dedicada';
+  const v = gpuVendor(h.gpuName);
+  const g = LIVE && LIVE.gpu; const used = g ? g.vramUsed : 0, tot = (g && g.vramTotal) || h.vram || 0;
+  const ramPct = Math.round((1 - h.ram.free / h.ram.total) * 100);
+  const m = LIVE && LIVE.model;
+  $('#hwMini').innerHTML = `<div class="hwcard" style="--vc:${v.color}">
+    <div class="hwtop">${gpuIcon(v.color)}<div class="hwn"><span class="vend">${v.label}</span><b>${esc(name)}</b></div>${g && g.util != null ? `<span class="util" title="Uso de la GPU">${g.util}%</span>` : ''}</div>
+    ${tot ? `<div class="hwl"><span>VRAM</span><span>${used ? fmtB(used) + ' / ' : ''}${fmtB(tot)}</span></div><div class="bar v"><i style="width:${used && tot ? Math.round(used / tot * 100) : 0}%"></i></div>` : ''}
+    <div class="hwl"><span>RAM</span><span>${fmtB(h.ram.total - h.ram.free)} / ${fmtB(h.ram.total)}</span></div><div class="bar"><i style="width:${ramPct}%"></i></div>
+    ${m ? `<div class="hwai" title="Dónde está cargada la IA ahora mismo"><span>🧠 ${esc(m.name.replace(/:latest$/, ''))}</span><span class="${m.gpuPct >= 95 ? 'okc' : m.gpuPct >= 70 ? 'warnc' : 'badc'}">${m.gpuPct}% GPU${LIVE.ctx ? ' · ' + Math.round(LIVE.ctx / 1024) + 'k' : ''}</span></div>` : '<div class="hwai muted"><span>🧠 IA en reposo</span></div>'}
+  </div>`;
+}
+async function pollLive() { if (document.hidden) return; try { LIVE = await call('gpuLive'); renderHwMini(); } catch (e) {} }
+setInterval(pollLive, 5000);
 
 // ---------------- Motores de agente (Kitsu · OpenCode · Aider · Cline) ----------------
 let ENG = null;
@@ -649,6 +750,7 @@ document.addEventListener('click', async (e) => {
   let st;
   try { st = await call('init'); } catch (e) { toast(e.message, true); return; }
   S.projects = st.projects; S.settings = st.settings; S.claude = st.claude;
+  updateLangLbl();
   $('#thinkChk').checked = !!S.settings.projThink;
   $('#ollamaState').className = 'ollama ' + (st.ollama ? 'on' : 'off');
   setMode('auto');

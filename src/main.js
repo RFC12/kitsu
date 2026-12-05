@@ -127,6 +127,8 @@ const DEFAULTS = {
   autoUpdate: true,      // buscar e instalar actualizaciones desde GitHub (solo versión instalada)
   brain: true,           // cerebro local (Ollama): el chat de Kitsu SIEMPRE lo usa
   brainLang: 'es',       // idioma de respuesta: es | en | auto
+  lang: '',              // idioma de Kitsu y del asistente (vacío = el de tu Windows)
+  foxClick: 'chat',      // clic en el zorro: chat | launcher | none
   brainStyle: 'balanced',// preciso | balanced | creative
   brainLength: 'normal', // short | normal | long
   accessories: [],       // ropa puesta: bufanda, mono, gorro, corona, diadema, gafasol
@@ -1052,7 +1054,12 @@ function setOrgMode(m) {
 ipcMain.on('fox:drag-start', () => { const p = screen.getCursorScreenPoint(); fox.dragOffset = { x: p.x - fox.x, y: p.y - fox.y }; fox.lastInteraction = Date.now(); setMode('drag'); });
 ipcMain.on('fox:drag-end', () => { fox.dragOffset = null; fox.vy = 0; setMode(config.walk ? 'fall' : 'idle'); fox.lastInteraction = Date.now(); });
 // Un clic en el zorrito ABRE SU CHAT directamente (cómodo). Clic derecho = menú.
-ipcMain.on('fox:click', () => { fox.lastInteraction = Date.now(); work.lastActive = Date.now(); if (fox.play) { setPlay(false); return; } toggleDock(); });
+ipcMain.on('fox:click', () => {
+  fox.lastInteraction = Date.now(); work.lastActive = Date.now(); if (fox.play) { setPlay(false); return; }
+  // Personalizable: qué hace un clic en Kitsu (chat · lanzador · nada)
+  const a = config.foxClick || 'chat';
+  if (a === 'launcher') openLauncher(); else if (a === 'none') sendFox('fox:trick', 'wink'); else toggleDock();
+});
 ipcMain.on('fox:pet', () => { fox.lastInteraction = Date.now(); work.lastActive = Date.now(); if (fox.mode === 'sleep') setMode('idle'); });
 ipcMain.on('fox:dblclick', () => { if (!fox.play) sendFox('fox:trick', ['spin', 'backflip', 'roll', 'wink'][Math.floor(Math.random() * 3)]); });
 ipcMain.on('fox:play', (_e, v) => setPlay(!!v));
@@ -1125,6 +1132,7 @@ async function pcAsk(text) {
     let model = config.projModel || config.ollamaModel || 'qwen2.5:7b';
     try { const inst = await require('./features/project/models').installed(); const pick = require('./features/project/router').chooseModel({ route: 'pc', kind: 'pc' }, inst, { preferred: config.mainModel }); if (pick.model && !config.projModel) model = pick.model; } catch (e) {}
     const ws = createPcWorkspace({
+      lang: config.lang || config.langEff,
       confirm: async (q) => (await dialog.showMessageBox({ type: 'question', buttons: ['No', 'Sí, adelante'], defaultId: 0, cancelId: 0, noLink: true, title: 'Kitsu — ' + (q.title || 'Confirmar'), message: q.title || 'Confirmar', detail: String(q.detail || '') + (q.reasons && q.reasons.length ? '\n\nVa a: ' + q.reasons.join('; ') : '') })).response === 1,
       openPath: (p) => shell.openPath(p), openExternal: (u) => shell.openExternal(u),
       vision: (imgs, q) => require('./features/project/vision').describe(imgs, q),
@@ -1134,7 +1142,7 @@ async function pcAsk(text) {
       afterShot: async () => { (shotHidden || []).forEach((w) => { try { w.setOpacity(1); } catch (e) {} }); shotHidden = null; },
       python: (config.whisperPython && fs.existsSync(config.whisperPython)) ? config.whisperPython : path.join(require('os').homedir(), 'kitsu-tools', 'wvenv', 'Scripts', 'python.exe')
     });
-    const rep = await agentMod.runTask({ ws, task: text, model, numCtx: +config.ollamaCtx || 8192, keepAlive: config.lowResource ? 0 : (config.ollamaKeepAlive || '30m'), maxSteps: /optimiz|arregl|solucion|haz que|hasta que|repara|no (abre|inicia|funciona)|lento|fps|instala|actualiza/i.test(text) ? 40 : 12, isGaming: () => false });
+    const rep = await agentMod.runTask({ ws, task: text, lang: config.lang || config.langEff, model, numCtx: +config.ollamaCtx || 8192, keepAlive: config.lowResource ? 0 : (config.ollamaKeepAlive || '30m'), maxSteps: /optimiz|arregl|solucion|haz que|hasta que|repara|no (abre|inicia|funciona)|lento|fps|instala|actualiza/i.test(text) ? 40 : 12, isGaming: () => false });
     const ans = rep.summary || 'No pude completar la consulta.';
     if (!dockOpen()) showDock();
     sendBar('bar:answer', ans); sendFox('fox:say', ans.replace(/[#*|`>-]/g, ' ').replace(/\s+/g, ' ').slice(0, 78) + (ans.length > 78 ? '…' : '')); speakText(ans.replace(/\|[^\n]*\|/g, '').replace(/[#*`>]/g, ''));
@@ -1417,6 +1425,23 @@ async function runSmoke() {
     openProject();
     pjWin.setPosition(-3000, -3000);
     await new Promise((r) => setTimeout(r, 9000));
+    if (process.env.KITSU_SMOKE === 'custom') {
+      await new Promise((r) => setTimeout(r, 6000));
+      const shot = async (n) => fs.writeFileSync(path.join(out, n), (await pjWin.webContents.capturePage()).toPNG());
+      res.hw = await pjWin.webContents.executeJavaScript("document.querySelector('#hwMini').innerText");
+      await shot('1-normal.png');
+      await pjWin.webContents.executeJavaScript("document.querySelector('#brandBtn').click()"); await new Promise((r) => setTimeout(r, 600));
+      res.pz = await pjWin.webContents.executeJavaScript("[...document.querySelectorAll('.pzbody h4')].map((h) => h.innerText)");
+      await shot('2-personalizar.png');
+      await pjWin.webContents.executeJavaScript("(() => { const c = (sel) => document.querySelector(sel) && document.querySelector(sel).click(); c('[data-pz=theme][data-v=light]'); c('[data-pz=bg][data-v=aurora]'); c('[data-ac=blue]'); c('#pzClose'); })()");
+      await new Promise((r) => setTimeout(r, 600));
+      await pjWin.webContents.executeJavaScript("document.querySelector('#langBtn').click()"); await new Promise((r) => setTimeout(r, 400));
+      res.langs = await pjWin.webContents.executeJavaScript("[...document.querySelectorAll('#langPop button')].map((b) => b.innerText).join(' | ')");
+      res.attrs = await pjWin.webContents.executeJavaScript("JSON.stringify(document.documentElement.dataset)");
+      await shot('3-claro-idiomas.png');
+      await pjWin.webContents.executeJavaScript("localStorage.removeItem('kitsu:theme')");
+      res.ok = true; fs.writeFileSync(path.join(out, 'resultado.json'), JSON.stringify(res, null, 2)); app.exit(0); return;
+    }
     if (process.env.KITSU_SMOKE === 'attach') {
       // 1) Ctrl+V de una imagen en memoria (como una captura o una imagen copiada del navegador)
       res.paste = await pjWin.webContents.executeJavaScript(`(async () => {
@@ -2092,6 +2117,7 @@ app.whenReady().then(() => {
   setTimeout(() => { ensureOllama(); }, 1500);   // enciende Ollama y detecta el modelo instalado
   setTimeout(() => { try { if (setup.shouldOpen()) openSetup(); } catch (e) {} }, 2500);   // tras instalar o actualizar: asistente
   if (config.brain) setTimeout(() => brain.warm(), 3500);
+  config.langEff = require('./features/lang').resolve(config.lang, app.getLocale());
   if (config.ollamaCtx) { process.env.KITSU_NUM_CTX = String(config.ollamaCtx); process.env.KITSU_KEEP_ALIVE = config.ollamaKeepAlive || '30m'; if (config.mainModel) process.env.KITSU_MAIN_MODEL = config.mainModel; }
   setTimeout(() => tuneOllama(), 6000);
   if (config.wake) voice.start();

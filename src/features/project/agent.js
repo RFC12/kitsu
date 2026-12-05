@@ -44,7 +44,7 @@ const TOOL_DEFS = {
   gh_pr_create: ['Open a pull request for the current branch (asks the user).', S({ title: str('Title'), body: str('Description'), base: str('Base branch'), draft: bool('Draft PR') }, ['title'])],
   web_search: ['Search the internet (guides, docs, error messages, how to install a tool). Returns titles, URLs and snippets.', S({ query: str('Search query'), max_results: int('Default 8') }, ['query'])],
   fetch_url: ['Open a web page / docs / README / raw file and return its text.', S({ url: str('http(s) URL'), max_chars: int('Default 12000') }, ['url'])],
-  finish: ['Call this when the task is complete (or impossible). Give the user a short summary in Spanish and how you verified it.', S({ summary: str('What you did / found (Spanish)'), verification: str('Exact command(s) you ran to verify and their exit codes, or why not verified') }, ['summary'])]
+  finish: ['Call this when the task is complete (or impossible). Give the user a short summary in their language and how you verified it.', S({ summary: str('What you did / found (in the user\'s language)'), verification: str('Exact command(s) you ran to verify and their exit codes, or why not verified') }, ['summary'])]
 };
 function toolList(ws) {
   if (ws.defs) return Object.keys(ws.defs).concat('finish').map((n) => { const d = ws.defs[n] || TOOL_DEFS.finish; return { type: 'function', function: { name: n, description: d[0], parameters: d[1] } }; });
@@ -80,7 +80,7 @@ HOW TO WORK
 5. Never claim success without running the verification. Report real exit codes.
 6. If the user denies a command, do not repeat it; find another way or explain.
 6b. If you lack knowledge (unknown error, library, tool, install steps) and web tools are available, use web_search then fetch_url to read the docs, and install what the project needs with run_command (npm/pip/etc. inside the project are routine; global installs ask the user).
-7. When done call finish(summary, verification). Write the summary for the user in Spanish.
+7. When done call finish(summary, verification). Write the summary for the user in their language (Spanish unless told otherwise).
 Available tools: ${tools.join(', ')}.`;
   if (mode === 'json') s += jsonProtocol(ws);
   return s;
@@ -199,7 +199,7 @@ async function runTask(opts) {
     return !!opts.think;
   };
 
-  let messages = [{ role: 'system', content: systemPrompt(ws, prof, mode) }];
+  let messages = [{ role: 'system', content: systemPrompt(ws, prof, mode) + (opts.lang ? '\n\n' + require('../lang').instruction(opts.lang) : '') }];
   if (Array.isArray(opts.history) && opts.history.length) messages.push(...opts.history.slice(-6));
   messages.push({ role: 'user', content: task });
   emit({ type: 'start', model, mode, root: prof.root, task });

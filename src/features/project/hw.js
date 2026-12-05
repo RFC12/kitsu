@@ -101,4 +101,4 @@ function recommendCtx(sizeBytes, hw, wanted = 16384, modelMax = 32768) {
   return Math.max(2048, Math.min(ctx, wanted, modelMax || 32768));
 }
 
-module.exports = { probe, fit, recommendCtx, fmt, modelsDir, GB };
+module.exports = { probe, fit, recommendCtx, fmt, modelsDir, GB, nvidiaSmi };

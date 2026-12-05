@@ -87,6 +87,8 @@ function createPcWorkspace(hooks = {}) {
     const up = os.uptime();
     const L = [
       `Fecha y hora: ${now.toLocaleString('es-ES', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' })} (zona ${Intl.DateTimeFormat().resolvedOptions().timeZone}, UTC${-now.getTimezoneOffset() / 60 >= 0 ? '+' : ''}${-now.getTimezoneOffset() / 60})`,
+      `Fecha en el idioma del usuario (cópiala tal cual, no la traduzcas): ${now.toLocaleDateString(hooks.lang || process.env.KITSU_LANG || 'es', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}`,
+      `Exact: weekday=${now.toLocaleDateString('en-US', { weekday: 'long' })}, date=${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}, time=${now.toTimeString().slice(0, 8)}`,
       `Usuario: ${os.userInfo().username} · Equipo: ${os.hostname()}`,
       `Sistema: ${(extra && extra.os) || os.type() + ' ' + os.release()} · encendido hace ${Math.floor(up / 86400)} d ${Math.floor((up % 86400) / 3600)} h ${Math.floor((up % 3600) / 60)} min`,
       `CPU: ${h ? h.cpu.name + ` (${h.cpu.cores} núcleos / ${h.cpu.threads} hilos)` : os.cpus()[0].model}${extra && extra.load != null ? ' · uso ' + extra.load + ' %' : ''}`,
@@ -316,8 +318,8 @@ Rules:
 - Use the minimum tools needed for questions; for goals keep going until verified, then call finish with the answer.
 - Reading and listing are free. Changes (write, move, delete, close programs, commands that modify things) ask the user automatically; if they say no, respect it.
 - User folders: Escritorio, Descargas, Documentos, Imágenes, Vídeos, Música are under ${HOME}.
-- In finish.summary write the final answer for the user in Spanish, clear and well formatted in Markdown (use tables for lists of disks/files/programs), with the real numbers you obtained. Put in verification only the tools you really used.
-Now: ${new Date().toLocaleString('es-ES')} · user ${os.userInfo().username} · PC ${os.hostname()}.`;
+- In finish.summary write the final answer for the user in the user's language (see LANGUAGE), clear and well formatted in Markdown (use tables for lists of disks/files/programs), with the real numbers you obtained. Put in verification only the tools you really used.
+Now: ${new Date().toLocaleString('es-ES')} (${new Date().toLocaleDateString('en-US', { weekday: 'long' })}) · user ${os.userInfo().username} · PC ${os.hostname()}.`;
 
   return {
     root: HOME, tools, defs, systemPrompt, isGit: false, ghExe: '',

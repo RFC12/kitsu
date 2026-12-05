@@ -78,6 +78,8 @@ module.exports = function createBrain(ctx) {
   }
   // preferencias configurables
   function langLine() {
+    const code = cfg().lang || cfg().langEff;
+    if (code && code !== 'es') return require('./lang').instruction(code);
     const l = cfg().brainLang || 'es';
     if (l === 'en') return 'Reply ALWAYS in English, clearly.';
     if (l === 'auto') return 'Responde en el mismo idioma en que te escribe el usuario.';
