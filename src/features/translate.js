@@ -75,6 +75,7 @@ module.exports = function createTranslate(ctx) {
         const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
         if (line.startsWith('PROG:')) { try { const p = JSON.parse(line.slice(5)); ctx.send('tl:job', { id: job.id, state: 'running', pct: p.total ? Math.round(p.done / p.total * 100) : 5, msg: 'Traduciendo ' + p.done + ' / ' + p.total + ' bloques' }); } catch (e) {} }
         else if (line.startsWith('INFO:')) ctx.send('tl:job', { id: job.id, state: 'running', msg: line.slice(5) });
+        else if (line.startsWith('PART:')) { try { const pt = JSON.parse(line.slice(5)); ctx.send('tl:job', { id: job.id, state: 'running', msg: `Listas las páginas 1-${pt.pages} de ${pt.total} (ya puedes abrirlo)`, out: pt.out }); if (job.onPart) job.onPart(pt); } catch (e) {} }
         else if (line.startsWith('DONE:')) { finished = true; let image = ''; if (job.image) { try { image = 'data:image/' + (path.extname(job.out).slice(1).replace('jpg', 'jpeg') || 'png') + ';base64,' + fs.readFileSync(job.out).toString('base64'); } catch (e) {} } ctx.send('tl:job', { id: job.id, state: 'done', pct: 100, out: job.out, image, msg: 'Listo: ' + path.basename(job.out) }); if (job.onDone) { try { job.onDone(job.out); } catch (e) {} } }
         else if (line.startsWith('ERR:')) { finished = true; ctx.send('tl:job', { id: job.id, state: 'error', msg: line.slice(4) }); if (job.onError) job.onError(line.slice(4)); }
         if (job.onProgress && /^(PROG|INFO):/.test(line)) { try { job.onProgress(line); } catch (e) {} }
@@ -148,14 +149,14 @@ module.exports = function createTranslate(ctx) {
   }
 
   /** Traduce un archivo y espera el resultado: resuelve con la ruta del archivo traducido. */
-  function translateFile(file, langName, { outDir, onProgress } = {}) {
+  function translateFile(file, langName, { outDir, onProgress, onPart } = {}) {
     return new Promise((resolve, reject) => {
       if (!ready()) return reject(new Error('Falta el motor de traducción: instálalo en Kitsu → Asistente de instalación → «Motor de transcripción y traductor».'));
       const id = add(file, langName, { outDir });
       if (!id) return reject(new Error('Formato no soportado: ' + path.basename(file || '') + ' (Word, Excel, PowerPoint, PDF, imágenes o texto).'));
       const job = queue.find((j) => j.id === id) || (current && current.id === id ? current : null);
       if (!job) return reject(new Error('No pude poner en cola la traducción.'));
-      job.onDone = resolve; job.onError = (m) => reject(new Error(m)); job.onProgress = onProgress;
+      job.onDone = resolve; job.onError = (m) => reject(new Error(m)); job.onProgress = onProgress; job.onPart = onPart;
     });
   }
 

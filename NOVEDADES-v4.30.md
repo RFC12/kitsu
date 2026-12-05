@@ -1,3 +1,11 @@
+# Kitsu v4.30.1 — PDF grandes más rápido y Detener arreglado
+
+- Lotes de hasta 32 bloques: ≈35 % más rápido (un libro de 255 páginas: de ~46 a ~30 min con qwen3-vl en una RTX 5060 Ti).
+- Las ilustraciones de un libro ya no pasan por el modelo de visión (solo los PDF escaneados).
+- **Entrega por partes**: el PDF traducido se guarda cada 15 páginas; puedes abrirlo mientras sigue.
+- Una sola barra de progreso con el tiempo restante.
+- **Detener**: corta el traductor al instante, nunca se queda bloqueado y guarda las páginas ya traducidas.
+
 # Kitsu v4.30.0 — Gestor de almacenamiento, liberar memoria y OCR pulido
 
 ## 💾 Gestor de almacenamiento

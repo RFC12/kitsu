@@ -1373,6 +1373,7 @@ const project = require('./features/project')({
   saveFile: async (name) => { const r = await dialog.showSaveDialog(pjWin && !pjWin.isDestroyed() ? pjWin : undefined, { title: 'Guardar diseño', defaultPath: path.join(app.getPath('documents'), name), filters: [{ name: 'Página HTML', extensions: ['html'] }] }); return r.canceled ? '' : r.filePath; },
   notify, say: (t) => sendFox('fox:say', t),
   translateFile: (f, lang, o) => translate.translateFile(f, lang, o),
+  cancelTranslate: () => { try { translate.cancelAll(); } catch (e) {} },
   freeMemory: (o) => freeMemory(o || {}),
   openStorage: (t) => openStorage(t),
   // Ctrl+V: archivos copiados en el Explorador (CF_HDROP → FileNameW) o una imagen copiada
@@ -1466,6 +1467,22 @@ async function runSmoke() {
     openProject();
     pjWin.setPosition(-3000, -3000);
     await new Promise((r) => setTimeout(r, 9000));
+    if (process.env.KITSU_SMOKE === 'stop') {
+      const pdf = path.join(require('os').homedir(), 'Downloads', 'kitsu-libro-prueba.pdf');
+      const def = await project.call('ensureDefault');
+      const r = await project.call('send', { projectId: def.id, text: 'traduce este pdf', mode: 'auto', attachments: [pdf], model: 'auto' });
+      res.started = !!r.threadId;
+      await new Promise((ok) => setTimeout(ok, 60000));
+      const outPdf = path.join(require('os').homedir(), 'Downloads', 'kitsu-libro-prueba [ES].pdf');
+      res.partialBeforeStop = fs.existsSync(outPdf);
+      const t0 = Date.now(); project.call('stop');
+      while (project.busy() && Date.now() - t0 < 15000) await new Promise((ok) => setTimeout(ok, 250));
+      res.stopMs = Date.now() - t0; res.busyAfter = project.busy();
+      await new Promise((ok) => setTimeout(ok, 1500));
+      const th = await project.call('thread', { id: def.id, threadId: r.threadId }).catch(() => null);
+      res.lastMsg = th && th.messages ? String(th.messages[th.messages.length - 1].content).slice(0, 300) : '';
+      res.ok = !res.busyAfter; fs.writeFileSync(path.join(out, 'resultado.json'), JSON.stringify(res, null, 2)); app.exit(0); return;
+    }
     if (process.env.KITSU_SMOKE === 'storage') {
       openStorage(); stWin.setPosition(-3000, -3000);
       await new Promise((r) => setTimeout(r, 4000));

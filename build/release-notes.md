@@ -12,6 +12,8 @@
 > Los archivos con número de versión (`Kitsu-Instalador-X.Y.Z.exe`, `latest.yml`, `.blockmap`) los usa el actualizador automático.
 
 ## ✨ Novedades
+- **📚 Traducir libros y PDF grandes sin tanta espera**: lotes 2,5 veces más grandes (≈35 % más rápido) y las ilustraciones de un libro ya no pasan por el modelo de visión. Además **se entrega por partes**: el PDF se guarda cada 15 páginas para que empieces a leer mientras sigue, con una sola barra de progreso y el tiempo restante.
+- **■ Detener arreglado**: corta de verdad la traducción (responde al instante), nunca se queda en «deteniendo…» y conserva las páginas ya traducidas.
 - **💾 Gestor de almacenamiento**: qué carpetas y archivos consumen más gigas, con navegación por carpetas. Ranking de **archivos pesados**, limpieza de **basura segura** (temporales, cachés de shaders, navegadores, apps y programación, volcados, Windows Update) y **duplicados idénticos** comparados por contenido. También **procesos** que más RAM usan y modo **automático** (limpieza semanal y aviso de poco espacio).
 - **🧹 Liberar VRAM y RAM** con un botón (en la tarjeta de GPU, el lanzador, el gestor o diciendo «libera la memoria»). **Al salir de Kitsu se libera todo y Ollama se cierra**; vuelve a arrancar cuando abres Kitsu.
 - **🌍 OCR de fotos mucho más pulido**: en fotos lee con el modelo de visión y afina la posición con el OCR de Windows. Borra solo las letras conservando sombras y textura, traduce cada línea con contexto y respeta tamaño, grosor, color y mayúsculas.

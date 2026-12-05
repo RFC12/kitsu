@@ -390,3 +390,4 @@ button.brand:hover .brand-cog { opacity: 1; transform: rotate(60deg); }
 .lc { display: inline-grid; place-items: center; min-width: 34px; height: 19px; padding: 0 5px; margin-right: 9px; border-radius: 6px; font: 700 10px/1 Consolas, monospace; letter-spacing: .5px; color: var(--fox2); background: var(--foxglow); border: 1px solid var(--foxline); }
 .on > .lc { color: var(--on-accent); background: var(--fox); }
 .hwact { display: flex; gap: 5px; margin-top: 8px; } .hwact button { flex: 1; border: 1px solid var(--line); background: var(--panel2); color: var(--text); border-radius: 8px; padding: 4px 6px; font-size: 10.5px; cursor: pointer; white-space: nowrap; } .hwact button:hover { border-color: var(--fox); }
+.tlbar { height: 6px; border-radius: 9px; background: var(--line); overflow: hidden; margin: 6px 0 2px; } .tlbar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--fox), var(--fox2)); transition: width .4s; }

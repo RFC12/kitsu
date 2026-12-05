@@ -157,7 +157,7 @@ function msgHtml(m) {
   const dz = m.report ? '' : designHtml(m.content);
   const pcSteps = m.pc && m.pc.steps && m.pc.steps.length ? `<details class="pcsteps"><summary>🖥️ Lo que revisé en tu PC (${m.pc.steps.length} ${m.pc.steps.length === 1 ? 'paso' : 'pasos'})</summary><div class="list">${m.pc.steps.map((st) => `<div class="li"><span>${ICON[st.name] || '•'}</span><span class="t">${esc(NAME[st.name] || st.name)} <span class="muted sm">${esc(argLine(st.name, st.args))}</span></span><span class="${st.ok === false ? 'badc' : 'okc'}">${st.ok === false ? '✖' : '✔'}</span></div>`).join('')}</div></details>` : '';
   const engBox = m.engine ? `<div class="engbox">${m.engine.diff ? `<details><summary>± Ver los cambios (diff)</summary><div class="md">${md('```diff\n' + m.engine.diff + '\n```')}</div></details>` : ''}<details><summary>▶ Salida completa de ${esc(m.engine.name)} · código ${esc(m.engine.code)}</summary><div class="englog"><span class="cmd">$ ${esc(m.engine.cmd || '')}</span>\n${esc(m.engine.log || '')}</div></details></div>` : '';
-  const filesBox = (m.files || []).length ? `<div class="tfiles">${m.files.map((f) => `<div class="tfile">${f.image ? `<img src="${esc(f.image)}" alt="">` : `<div class="ticon">📄</div>`}<div class="tmeta"><b>${esc(f.name)}</b><span class="muted sm">traducido de ${esc(f.from)}</span><div class="row"><button class="primary" data-lopen="${esc(f.path)}">Abrir</button><button class="ghost" data-lreveal="${esc(f.path)}">Mostrar en la carpeta</button></div></div></div>`).join('')}</div>` : '';
+  const filesBox = (m.files || []).length ? `<div class="tfiles">${m.files.map((f) => `<div class="tfile">${f.image ? `<img src="${esc(f.image)}" alt="">` : `<div class="ticon">📄</div>`}<div class="tmeta"><b>${esc(f.name)}</b><span class="muted sm">traducido de ${esc(f.from)}${f.partial ? ` · <b>parcial: ${esc(f.partial)}</b>` : ''}</span><div class="row"><button class="primary" data-lopen="${esc(f.path)}">Abrir</button><button class="ghost" data-lreveal="${esc(f.path)}">Mostrar en la carpeta</button></div></div></div>`).join('')}</div>` : '';
   const body = filesBox ? `<div class="md">${md(m.content)}</div>` + filesBox : m.engine ? `<div class="md">${md(m.content)}</div>` + engBox : m.report ? reportHtml(m) : pcSteps ? `<div class="md">${md(m.content)}</div>` + pcSteps : dz ? dz + `<div class="md">${md(String(m.content).replace(/```(?:html|svg)\s*\n[\s\S]*?```/i, ''))}</div><details><summary>Ver el código del diseño</summary><div class="md">${md((/```(?:html|svg)\s*\n[\s\S]*?```/i.exec(m.content) || [''])[0])}</div></details>` : `<div class="md">${md(m.content)}</div>`;
   return `<div class="msg assistant"><div class="av">${esc(getTheme().avatar || '🦊')}</div><div class="bubble">${head}${think}${body}</div></div>`;
 }
@@ -224,6 +224,17 @@ function onEvent(ev) {
     case 'stats': liveState(`${(ev.tps || 0).toFixed(1)} tok/s`); break;
     case 'engine-start': liveState(ev.name + ' trabajando…'); curStep = act(`<div class="ic">⚙</div><div class="hd"><b>${esc(ev.name)}</b><span class="muted sm">${esc(ev.model)} · local</span></div><div class="englog" id="engLive"></div>`, 'run'); break;
     case 'engine-line': { const lg = $('#engLive'); if (lg) { const d = document.createElement('div'); if (ev.kind === 'cmd') d.className = 'cmd'; d.textContent = (ev.kind === 'cmd' ? '$ ' : '') + ev.text; lg.appendChild(d); while (lg.childNodes.length > 400) lg.firstChild.remove(); lg.scrollTop = 1e9; } const lt = $('#liveText'); if (lt && ev.kind === 'out') lt.textContent = ev.text.slice(0, 300); break; }
+    case 'tl-progress': {
+      const pct = ev.total ? Math.round(ev.done / ev.total * 100) : 0;
+      const eta = ev.eta > 0 ? (ev.eta >= 3600 ? Math.floor(ev.eta / 3600) + ' h ' + Math.round(ev.eta % 3600 / 60) + ' min' : ev.eta >= 60 ? Math.round(ev.eta / 60) + ' min' : ev.eta + ' s') : '';
+      let row = $('#tlProg');
+      if (!row) { row = act(`<div class="ic">🌍</div><div class="hd"><b id="tlProgT"></b></div><div class="tlbar"><i id="tlProgB"></i></div><div class="arg" id="tlProgS"></div><div id="tlParts"></div>`, 'run'); row.id = 'tlProg'; }
+      $('#tlProgT').textContent = `Traduciendo ${ev.file}`; $('#tlProgB').style.width = pct + '%';
+      $('#tlProgS').textContent = `${pct} % · ${ev.label || ''}${eta ? ' · faltan ~' + eta : ''}`;
+      liveState(`traduciendo ${pct} %${eta ? ' · ~' + eta : ''}`);
+      break;
+    }
+    case 'tl-part': { const box = $('#tlParts'); if (box) box.innerHTML = `<div class="note">📖 Ya están listas las páginas 1-${ev.pages} de ${ev.total}. <button class="ghost sm" data-lopen="${esc(ev.out)}">Abrir lo traducido</button></div>`; break; }
     case 'note': act(`<div class="ic">ℹ</div><div class="note">${esc(ev.text)}</div>`); break;
     case 'paused': act(`<div class="ic">🎮</div><div class="note">En pausa: estás jugando. <button class="ghost sm" id="ignGame">Continuar igualmente</button></div>`); liveState('en pausa (gaming)'); break;
     case 'resumed': act(`<div class="ic">▶</div><div class="hd"><b>Continúo</b></div>`); break;
@@ -233,6 +244,7 @@ function onEvent(ev) {
     case 'confirm': askConfirm(ev); break;
     case 'run-end': setRunning(false); S.live = null; if (S.pid && ev.threadId) { S.tid = ev.threadId; openThread(ev.threadId); } loadFiles(); break;
     case 'stopping': liveState('deteniendo…'); break;
+    case 'thread-updated': if (ev.threadId === S.tid) openThread(ev.threadId); break;
     case 'prefill': $('#input').value = ev.text; setMode('agent'); $('#input').focus(); break;
     case 'pull': onPull(ev); break;
     case 'pull-done': toast('Descargado: ' + ev.name); loadModels(); break;
@@ -251,7 +263,7 @@ function renderChanges() {
 }
 function setRunning(on, ev) {
   S.running = on;
-  $('#sendBtn').hidden = on; $('#stopBtn').hidden = !on;
+  $('#sendBtn').hidden = on; $('#stopBtn').hidden = !on; if (!on) { $('#stopBtn').disabled = false; $('#stopBtn').textContent = '■ Detener'; }
   $('#runpill').classList.toggle('busy', on);
   if (on && ev) $('#runpillText').textContent = `${ev.mode === 'chat' ? 'Kitsu Chat' : 'Kitsu Agente'} · ${ev.model} · local`;
   if (!on) updatePill();
@@ -287,7 +299,12 @@ const input = $('#input');
 input.addEventListener('input', () => { input.style.height = 'auto'; input.style.height = Math.min(240, input.scrollHeight) + 'px'; });
 input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMsg(); } });
 $('#sendBtn').addEventListener('click', sendMsg);
-$('#stopBtn').addEventListener('click', () => call('stop'));
+$('#stopBtn').addEventListener('click', () => {
+  const b = $('#stopBtn'); b.disabled = true; b.textContent = '■ Deteniendo…';
+  call('stop').catch(() => {});
+  // Respaldo: si en 8 s no llega el fin de la tarea, la interfaz se libera igual
+  setTimeout(() => { if (S.running) { setRunning(false); S.live = null; toast('Tarea detenida'); if (S.tid) openThread(S.tid); } b.disabled = false; b.textContent = '■ Detener'; }, 8000);
+});
 async function sendMsg() {
   const text = input.value.trim();
   if (!text || S.running) return;

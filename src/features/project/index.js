@@ -145,7 +145,7 @@ module.exports = function createProject(ctx) {
     const userMsg = { role: 'user', content: text, mode, at: Date.now(), attachments: att.map((a) => ({ name: a.name, kind: a.kind, error: a.error || '', chars: (a.text || '').length })) };
     t.messages.push(userMsg); store.saveThread(projectId, t);
     const abort = new AbortController();
-    run = { abort, projectId, threadId: t.id, unattended, ws: null, model: modelName };
+    const myRun = run = { abort, projectId, threadId: t.id, unattended, ws: null, model: modelName };
     emit({ type: 'run-start', projectId, threadId: t.id, mode, model: modelName, title: t.title, route: routeInfo });
     if (routeInfo) emit({ type: 'route', projectId, ...routeInfo });
     (async () => {
@@ -181,9 +181,10 @@ module.exports = function createProject(ctx) {
       const t2 = store.thread(projectId, t.id) || t;
       if (routeInfo) result.route = routeInfo;
       t2.messages.push(result); store.saveThread(projectId, t2);
-      emit({ type: 'run-end', projectId, threadId: t.id, message: result });
+      if (!myRun.forcedEnd) emit({ type: 'run-end', projectId, threadId: t.id, message: result });
+      else emit({ type: 'thread-updated', projectId, threadId: t.id });
       if (unattended && ctx.notify) ctx.notify('Kitsu · ' + p.name, String(result.content || '').slice(0, 180));
-      run = null;
+      if (run === myRun) run = null;
     })();
     return { threadId: t.id };
   }
@@ -232,16 +233,29 @@ module.exports = function createProject(ctx) {
   const produced = new Set();
   async function runTranslate(p, text, files, lang, { abort }) {
     const t0 = Date.now(); const done = [], errs = [];
+    if (run) run.translating = true;
     for (const f of files) {
       if (abort.signal.aborted) break;
       emit({ type: 'note', projectId: p.id, text: `🌍 Traduciendo ${path.basename(f)} al ${lang}…` });
       try {
-        const out = await ctx.translateFile(f, lang, { onProgress: (line) => { const m = /^PROG:(.*)$/.exec(line); if (m) { try { const j = JSON.parse(m[1]); emit({ type: 'note', projectId: p.id, text: `${path.basename(f)}: ${j.done}/${j.total} bloques` }); } catch (e) {} } else emit({ type: 'note', projectId: p.id, text: line.replace(/^INFO:/, '') }); } });
+        let partial = null, lastInfo = '';
+        const out = await ctx.translateFile(f, lang, {
+          onProgress: (line) => {
+            const m = /^PROG:(.*)$/.exec(line);
+            if (m) { try { const j = JSON.parse(m[1]); emit({ type: 'tl-progress', projectId: p.id, file: path.basename(f), done: j.done, total: j.total, eta: j.eta || 0, label: j.label || '' }); } catch (e) {} return; }
+            const info = line.replace(/^INFO:/, '').trim();
+            if (info && info !== lastInfo && !/no vio texto/.test(info)) { lastInfo = info; emit({ type: 'note', projectId: p.id, text: info }); }
+          },
+          onPart: (pt) => { partial = pt; produced.add(path.resolve(pt.out)); emit({ type: 'tl-part', projectId: p.id, file: path.basename(f), ...pt }); }
+        }).catch((e) => { if (partial) { e.partial = partial; } throw e; });
         produced.add(path.resolve(out));
         let image = '';
         if (/\.(png|jpe?g|webp|bmp|gif)$/i.test(out)) { try { const b = fs.readFileSync(out); if (b.length < 8 * 1024 * 1024) image = 'data:image/' + path.extname(out).slice(1).toLowerCase().replace('jpg', 'jpeg') + ';base64,' + b.toString('base64'); } catch (e) {} }
         done.push({ name: path.basename(out), path: out, from: path.basename(f), image });
-      } catch (e) { errs.push(`${path.basename(f)}: ${e.message}`); }
+      } catch (e) {
+        if (e.partial) done.push({ name: path.basename(e.partial.out), path: e.partial.out, from: path.basename(f), image: '', partial: `páginas 1-${e.partial.pages} de ${e.partial.total}` });
+        errs.push(`${path.basename(f)}: ${abort.signal.aborted ? 'detenido por ti' + (e.partial ? ` (ya traducidas las páginas 1-${e.partial.pages}; el archivo se guardó así)` : '') : e.message}`);
+      }
     }
     const content = (done.length ? `Listo: ${done.length === 1 ? 'tu archivo traducido' : done.length + ' archivos traducidos'} al **${lang}**, con el mismo diseño. El original no se tocó.\n\n` + done.map((d) => `- **${d.name}** _(de ${d.from})_\n  \`${d.path}\``).join('\n') : 'No pude traducir los archivos.') +
       (errs.length ? '\n\n**Problemas:**\n' + errs.map((e) => '- ' + e).join('\n') : '');
@@ -337,7 +351,14 @@ module.exports = function createProject(ctx) {
   }
 
   function stop() {
-    if (run) { try { run.abort.abort(); } catch (e) {} if (run.ws) run.ws.cancel(); for (const [id, r] of pending) { r(false); pending.delete(id); } emit({ type: 'stopping' }); }
+    if (run) {
+      const r0 = run;
+      try { r0.abort.abort(); } catch (e) {} if (r0.ws) r0.ws.cancel(); for (const [id, r] of pending) { r(false); pending.delete(id); }
+      try { if (r0.translating && ctx.cancelTranslate) ctx.cancelTranslate(); } catch (e) {}
+      emit({ type: 'stopping' });
+      // Si algo no responde a tiempo, la interfaz se libera igual (Detener nunca se queda bloqueado)
+      setTimeout(() => { if (run === r0) { r0.forcedEnd = true; run = null; emit({ type: 'run-end', projectId: r0.projectId, threadId: r0.threadId, message: { role: 'assistant', content: '■ Detenido por ti.', at: Date.now() } }); } }, 6000);
+    }
     if (benchRun) { try { benchRun.abort(); } catch (e) {} }
     return true;
   }

@@ -14,7 +14,7 @@ formato, pero con el texto en el idioma pedido.
 Uso: python translate_doc.py <entrada> <idioma_destino> <salida> [modelo]
 Salida (stdout): INFO:..., PROG:{"done":n,"total":m}, DONE:{"out":...}, ERR:...
 """
-import sys, os, re, io, json, zipfile, urllib.request
+import sys, os, re, io, json, zipfile, urllib.request, time
 
 try: sys.stdout.reconfigure(encoding='utf-8')
 except Exception: pass
@@ -22,6 +22,9 @@ except Exception: pass
 OLLAMA = 'http://127.0.0.1:11434'
 MODEL = 'qwen2.5:7b'
 TARGET = 'English'
+# Lotes grandes = menos peticiones (la mayor parte del tiempo es generar texto; cada petición añade espera)
+BATCH_ITEMS = int(os.environ.get('KITSU_TL_BATCH') or 32)
+BATCH_CHARS = int(os.environ.get('KITSU_TL_CHARS') or 3600)
 
 
 def out(tag, payload=''):
@@ -52,7 +55,7 @@ def _chat(user, schema=None, n_chars=400):
         'model': MODEL, 'stream': False, 'keep_alive': os.environ.get('KITSU_KEEP_ALIVE', '3m'), 'think': False,
         'messages': [{'role': 'system', 'content': SYS.format(target=TARGET)},
                      {'role': 'user', 'content': user}],
-        'options': {'temperature': 0.1, 'num_ctx': int(os.environ.get('KITSU_NUM_CTX') or 4096), 'num_predict': int(n_chars * 1.3) + 300},
+        'options': {'temperature': 0.1, 'num_ctx': int(os.environ.get('KITSU_NUM_CTX') or 4096), 'num_predict': int(n_chars * 0.7) + 400},
     }
     if schema is not None:
         body['format'] = schema
@@ -124,6 +127,7 @@ def _batch(items):
 
 _HAS_LETTER = re.compile(r'[^\W\d_]', re.UNICODE)
 _cache = {}
+_PROG = {}
 
 
 def translate_all(texts, label='Traduciendo'):
@@ -137,18 +141,26 @@ def translate_all(texts, label='Traduciendo'):
         if s is not None and s not in _cache and s not in todo:
             todo.append(s)
     total = len(todo)
-    out('PROG', {'done': 0, 'total': total, 'label': label})
+    G = _PROG if _PROG.get('total') else None          # progreso global (PDF por partes)
+    out('PROG', {'done': G['done'] if G else 0, 'total': G['total'] if G else total, 'label': label})
     i = 0
+    t0 = time.time()
     while i < total:
         batch, chars = [], 0
         if re.search(r'<r\d+>', todo[i]):               # formato mixto: va solo
             batch = [todo[i]]; i += 1
         else:
-            while i < total and len(batch) < 12 and not re.search(r'<r\d+>', todo[i]) and (not batch or chars + len(todo[i]) <= 1400):
+            while i < total and len(batch) < BATCH_ITEMS and not re.search(r'<r\d+>', todo[i]) and (not batch or chars + len(todo[i]) <= BATCH_CHARS):
                 batch.append(todo[i]); chars += len(todo[i]); i += 1
         for src, dst in zip(batch, _batch(batch)):
             _cache[src] = dst
-        out('PROG', {'done': i, 'total': total, 'label': label})
+        if G:
+            G['done'] += len(batch)
+            el = time.time() - G['t0']
+            out('PROG', {'done': G['done'], 'total': G['total'], 'label': label, 'eta': int(el / max(1, G['done']) * (G['total'] - G['done'])), 'pages': G.get('pages', '')})
+        else:
+            el = time.time() - t0
+            out('PROG', {'done': i, 'total': total, 'label': label, 'eta': int(el / max(1, i) * (total - i)) if i else 0})
     res = []
     for t, s in zip(texts, core):
         if s is None:
@@ -441,10 +453,10 @@ def align_with_ocr(vlm, ocr):
     return res
 
 
-def read_lines(png_bytes, w, h):
+def read_lines(png_bytes, w, h, allow_vlm=True):
     """Fotos → modelo de visión (lee bien texto curvo, con perspectiva o poca luz).
     Capturas y documentos → OCR de Windows (rápido y exacto; amplía la imagen si la letra es pequeña). Cada uno respalda al otro."""
-    if os.environ.get('KITSU_VISION_MODEL') and _is_photo(png_bytes):
+    if allow_vlm and os.environ.get('KITSU_VISION_MODEL') and _is_photo(png_bytes):
         try:
             out('INFO', 'Es una foto: leo el texto con el modelo de visión (más preciso en fotos)...')
             v = vlm_lines(png_bytes, w, h)
@@ -471,9 +483,11 @@ def read_lines(png_bytes, w, h):
         lines = merge_same_line(lines)
         if lines:
             return lines
-        out('INFO', 'El OCR de Windows no vio texto; lo leo con el modelo de visión...')
+        if allow_vlm: out('INFO', 'El OCR de Windows no vio texto; lo leo con el modelo de visión...')
     except Exception as e:
         out('INFO', 'OCR de Windows no disponible (%s); lo leo con el modelo de visión...' % str(e)[:60])
+    if not allow_vlm:
+        return []
     try:
         return vlm_lines(png_bytes, w, h)
     except Exception as e:
@@ -855,12 +869,67 @@ def _esc(s):
     return s.replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;')
 
 
+def _paint_pdf_pages(doc, by_page):
+    import fitz
+    for pno, items in by_page.items():
+        page = doc[pno]
+        for kind, info, t in items:                      # 1) quitar/tapar el texto original
+            if kind == 'text':
+                for r in info['lrects']:
+                    page.add_redact_annot(r + (0, 0.6, 0, -0.6), fill=False)
+        if any(k == 'text' for k, _, _ in items):
+            page.apply_redactions(images=fitz.PDF_REDACT_IMAGE_NONE, graphics=fitz.PDF_REDACT_LINE_ART_NONE)
+        for kind, info, t in items:
+            if kind == 'ocr':
+                for r, (bg, fg) in zip(info['lrects'], info['cols']):
+                    page.draw_rect(r + (-1, -1, 1, 1), color=None, fill=[c / 255 for c in bg], overlay=True)
+        for kind, info, t in items:                      # 2) escribir la traduccion en el mismo sitio
+            if kind == 'text':
+                c = info['color']
+                color = '#%06x' % c
+                fam = 'monospace' if info['mono'] else ('serif' if info['serif'] else 'sans-serif')
+            else:
+                color = '#%02x%02x%02x' % info['cols'][0][1]
+                fam = 'sans-serif'
+            css = ('* {font-family: %s; font-size: %.2fpt; color: %s; line-height: 1.12; margin: 0; padding: 0;%s%s%s}'
+                   % (fam, info['size'], color,
+                      ' font-weight: bold;' if info.get('bold') else '',
+                      ' font-style: italic;' if info.get('italic') else '',
+                      ' text-align: center;' if info.get('centered') else ''))
+            r = fitz.Rect(info['rect'])
+            r.y0 -= 1; r.y1 += max(2, info['size'] * 0.35)
+            if len(info['lrects']) == 1:                 # una linea: deja crecer a la derecha hasta el margen
+                r.x1 = min(page.rect.x1 - 12, max(r.x1, r.x0 + (r.x1 - r.x0) * 1.35))
+            r.x1 += 1.5
+            try:
+                page.insert_htmlbox(r, '<p>' + _esc(t) + '</p>', css=css, scale_low=0)
+            except Exception as e:
+                out('INFO', 'pag %d: %s' % (pno + 1, str(e)[:80]))
+
+
+def _save_pdf(doc, dst, final=False):
+    tmp = dst + '.kitsu-tmp.pdf'
+    if final:
+        try: doc.subset_fonts()
+        except Exception: pass
+    doc.save(tmp, garbage=3 if final else 1, deflate=True)
+    try:
+        os.replace(tmp, dst)
+        return True
+    except Exception:                                   # el lector tiene el archivo abierto: se reintenta en el siguiente trozo
+        try: os.remove(tmp)
+        except Exception: pass
+        return False
+
+
 def do_pdf(src, dst):
     import fitz
     doc = fitz.open(src)
     if doc.needs_pass:
         raise RuntimeError('El PDF tiene contrasena; quitasela primero')
     jobs = []                                           # (pagina, tipo, datos)
+    text_pages = sum(1 for pg in doc if pg.get_text('text').strip())
+    allow_vlm = text_pages < len(doc) * 0.3            # visión solo si el PDF es casi todo escaneado (no en ilustraciones de libros)
     for pno in range(len(doc)):
         page = doc[pno]
         d = page.get_text('dict', flags=fitz.TEXTFLAGS_DICT & ~fitz.TEXT_PRESERVE_IMAGES)
@@ -901,7 +970,7 @@ def do_pdf(src, dst):
                 import numpy as np
                 pil = Image.frombytes('RGB', (pix.width, pix.height), pix.samples)
                 arr = np.array(pil)
-                for b in group_lines(read_lines(pix.tobytes('png'), pix.width, pix.height)):
+                for b in group_lines(read_lines(pix.tobytes('png'), pix.width, pix.height, allow_vlm=allow_vlm)):
                     cols = [_colors(arr, l[:4]) for l in b['lines']]
                     x0, y0, x1, y1 = [v / zoom for v in b['box']]
                     hs = sorted((l[3] - l[1]) / zoom for l in b['lines'])
@@ -912,49 +981,28 @@ def do_pdf(src, dst):
                 out('INFO', 'OCR pag %d: %s' % (pno + 1, str(e)[:80]))
     if not jobs:
         raise RuntimeError('No encontre texto en el PDF')
-    out('INFO', '%d bloques de texto en %d paginas' % (len(jobs), len(doc)))
-    tr = translate_all([j[2]['text'] for j in jobs])
-    by_page = {}
-    for (pno, kind, info), t in zip(jobs, tr):
-        if t.strip() != info['text'].strip():
-            by_page.setdefault(pno, []).append((kind, info, t))
-    for pno, items in by_page.items():
-        page = doc[pno]
-        for kind, info, t in items:                      # 1) quitar/tapar el texto original
-            if kind == 'text':
-                for r in info['lrects']:
-                    page.add_redact_annot(r + (0, 0.6, 0, -0.6), fill=False)
-        if any(k == 'text' for k, _, _ in items):
-            page.apply_redactions(images=fitz.PDF_REDACT_IMAGE_NONE, graphics=fitz.PDF_REDACT_LINE_ART_NONE)
-        for kind, info, t in items:
-            if kind == 'ocr':
-                for r, (bg, fg) in zip(info['lrects'], info['cols']):
-                    page.draw_rect(r + (-1, -1, 1, 1), color=None, fill=[c / 255 for c in bg], overlay=True)
-        for kind, info, t in items:                      # 2) escribir la traduccion en el mismo sitio
-            if kind == 'text':
-                c = info['color']
-                color = '#%06x' % c
-                fam = 'monospace' if info['mono'] else ('serif' if info['serif'] else 'sans-serif')
-            else:
-                color = '#%02x%02x%02x' % info['cols'][0][1]
-                fam = 'sans-serif'
-            css = ('* {font-family: %s; font-size: %.2fpt; color: %s; line-height: 1.12; margin: 0; padding: 0;%s%s%s}'
-                   % (fam, info['size'], color,
-                      ' font-weight: bold;' if info.get('bold') else '',
-                      ' font-style: italic;' if info.get('italic') else '',
-                      ' text-align: center;' if info.get('centered') else ''))
-            r = fitz.Rect(info['rect'])
-            r.y0 -= 1; r.y1 += max(2, info['size'] * 0.35)
-            if len(info['lrects']) == 1:                 # una linea: deja crecer a la derecha hasta el margen
-                r.x1 = min(page.rect.x1 - 12, max(r.x1, r.x0 + (r.x1 - r.x0) * 1.35))
-            r.x1 += 1.5
-            try:
-                page.insert_htmlbox(r, '<p>' + _esc(t) + '</p>', css=css, scale_low=0)
-            except Exception as e:
-                out('INFO', 'pag %d: %s' % (pno + 1, str(e)[:80]))
-    try: doc.subset_fonts()
-    except Exception: pass
-    doc.save(dst, garbage=3, deflate=True)
+    n = len(doc)
+    out('INFO', '%d bloques de texto en %d paginas' % (len(jobs), n))
+    # Por partes: traduce un trozo de páginas, lo pinta y guarda el PDF → puedes ir leyendo mientras sigue
+    chunk = 8 if n <= 40 else 15
+    uniq = set(j[2]['text'].strip() for j in jobs if _HAS_LETTER.search(j[2]['text']))
+    _PROG.update({'done': 0, 'total': len(uniq), 't0': time.time()})
+    for start in range(0, n, chunk):
+        end = min(n, start + chunk)
+        part = [j for j in jobs if start <= j[0] < end]
+        if not part:
+            continue
+        _PROG['pages'] = '%d-%d' % (start + 1, end)
+        tr = translate_all([j[2]['text'] for j in part], 'Páginas %d-%d de %d' % (start + 1, end, n))
+        by_page = {}
+        for (pno, kind, info), t in zip(part, tr):
+            if t.strip() != info['text'].strip():
+                by_page.setdefault(pno, []).append((kind, info, t))
+        _paint_pdf_pages(doc, by_page)
+        if end < n and _save_pdf(doc, dst):
+            out('PART', {'pages': end, 'total': n, 'out': dst})
+    _PROG.clear()
+    _save_pdf(doc, dst, final=True)
     doc.close()
     return len(jobs)
 
