@@ -24,7 +24,10 @@ MODEL = 'qwen2.5:7b'
 TARGET = 'English'
 # Lotes grandes = menos peticiones (la mayor parte del tiempo es generar texto; cada petición añade espera)
 BATCH_ITEMS = int(os.environ.get('KITSU_TL_BATCH') or 32)
-BATCH_CHARS = int(os.environ.get('KITSU_TL_CHARS') or 3600)
+BATCH_CHARS = int(os.environ.get('KITSU_TL_CHARS') or 3200)
+# Documentos largos: contexto de 4k → el modelo cabe entero en GPUs de 8 GB (medido: 59 tok/s frente a 38 con 8k)
+LONG_CTX = int(os.environ.get('KITSU_TL_LONG_CTX') or 4096)
+TL_CTX = 0
 
 
 def out(tag, payload=''):
@@ -55,7 +58,7 @@ def _chat(user, schema=None, n_chars=400):
         'model': MODEL, 'stream': False, 'keep_alive': os.environ.get('KITSU_KEEP_ALIVE', '3m'), 'think': False,
         'messages': [{'role': 'system', 'content': SYS.format(target=TARGET)},
                      {'role': 'user', 'content': user}],
-        'options': {'temperature': 0.1, 'num_ctx': int(os.environ.get('KITSU_NUM_CTX') or 4096), 'num_predict': int(n_chars * 0.7) + 400},
+        'options': {'temperature': 0.1, 'num_ctx': TL_CTX or int(os.environ.get('KITSU_NUM_CTX') or 4096), 'num_predict': int(n_chars * 0.7) + 400},
     }
     if schema is not None:
         body['format'] = schema
@@ -141,8 +144,12 @@ def translate_all(texts, label='Traduciendo'):
         if s is not None and s not in _cache and s not in todo:
             todo.append(s)
     total = len(todo)
+    global TL_CTX
+    if total > 150 and not TL_CTX:                     # Word/PowerPoint/Excel largos: también en modo rápido
+        TL_CTX = LONG_CTX
+        out('INFO', 'Documento largo: modo rápido (la IA entera en la GPU)')
     G = _PROG if _PROG.get('total') else None          # progreso global (PDF por partes)
-    out('PROG', {'done': G['done'] if G else 0, 'total': G['total'] if G else total, 'label': label})
+    out('PROG', {'done': G['done'] if G else 0, 'total': G['total'] if G else total, 'label': label, 'eta': int((time.time() - G['t0']) / max(1, G['done']) * (G['total'] - G['done'])) if G and G['done'] else 0})
     i = 0
     t0 = time.time()
     while i < total:
@@ -986,6 +993,10 @@ def do_pdf(src, dst):
     # Por partes: traduce un trozo de páginas, lo pinta y guarda el PDF → puedes ir leyendo mientras sigue
     chunk = 8 if n <= 40 else 15
     uniq = set(j[2]['text'].strip() for j in jobs if _HAS_LETTER.search(j[2]['text']))
+    global TL_CTX
+    if len(uniq) > 150:                                 # documento largo: compensa recargar el modelo una vez en modo rápido
+        TL_CTX = LONG_CTX
+        out('INFO', 'Documento largo: modo rápido (la IA entera en la GPU)')
     _PROG.update({'done': 0, 'total': len(uniq), 't0': time.time()})
     for start in range(0, n, chunk):
         end = min(n, start + chunk)

@@ -231,10 +231,14 @@ function onEvent(ev) {
       if (!row) { row = act(`<div class="ic">🌍</div><div class="hd"><b id="tlProgT"></b></div><div class="tlbar"><i id="tlProgB"></i></div><div class="arg" id="tlProgS"></div><div id="tlParts"></div>`, 'run'); row.id = 'tlProg'; }
       $('#tlProgT').textContent = `Traduciendo ${ev.file}`; $('#tlProgB').style.width = pct + '%';
       $('#tlProgS').textContent = `${pct} % · ${ev.label || ''}${eta ? ' · faltan ~' + eta : ''}`;
-      liveState(`traduciendo ${pct} %${eta ? ' · ~' + eta : ''}`);
+      liveState(`traduciendo ${pct} %`);
+      // Tarjeta grande con porcentaje dentro del mensaje del chat
+      let card = $('#tlCard');
+      if (!card && $('#liveText')) { $('#liveText').insertAdjacentHTML('beforebegin', `<div class="tlcard" id="tlCard"><div class="tlh"><b id="tlPct">0 %</b><span id="tlFile"></span></div><div class="tlbig"><i id="tlBar"></i></div><div class="tls"><span id="tlLbl"></span><span id="tlEta"></span></div><div class="tlparts" id="tlCardParts"></div></div>`); card = $('#tlCard'); }
+      if (card) { $('#tlPct').textContent = pct + ' %'; $('#tlFile').textContent = ev.file; $('#tlBar').style.width = pct + '%'; $('#tlLbl').textContent = ev.label || `${ev.done} de ${ev.total} bloques`; $('#tlEta').textContent = eta ? 'faltan ~' + eta : 'calculando…'; }
       break;
     }
-    case 'tl-part': { const box = $('#tlParts'); if (box) box.innerHTML = `<div class="note">📖 Ya están listas las páginas 1-${ev.pages} de ${ev.total}. <button class="ghost sm" data-lopen="${esc(ev.out)}">Abrir lo traducido</button></div>`; break; }
+    case 'tl-part': { const html = `<div class="note">📖 Ya están listas las páginas 1-${ev.pages} de ${ev.total}. <button class="ghost sm" data-lopen="${esc(ev.out)}">Abrir lo traducido</button></div>`; const box = $('#tlParts'); if (box) box.innerHTML = html; const cb = $('#tlCardParts'); if (cb) cb.innerHTML = html; break; }
     case 'gh-login': ghModal(ev); break;
     case 'note': act(`<div class="ic">ℹ</div><div class="note">${esc(ev.text)}</div>`); break;
     case 'paused': act(`<div class="ic">🎮</div><div class="note">En pausa: estás jugando. <button class="ghost sm" id="ignGame">Continuar igualmente</button></div>`); liveState('en pausa (gaming)'); break;
@@ -265,6 +269,7 @@ function renderChanges() {
 function setRunning(on, ev) {
   S.running = on;
   $('#sendBtn').hidden = on; $('#stopBtn').hidden = !on; if (!on) { $('#stopBtn').disabled = false; $('#stopBtn').textContent = '■ Detener'; }
+  $('#composer').classList.toggle('busy', !!on);
   $('#runpill').classList.toggle('busy', on);
   if (on && ev) $('#runpillText').textContent = `${ev.mode === 'chat' ? 'Kitsu Chat' : 'Kitsu Agente'} · ${ev.model} · local`;
   if (!on) updatePill();
@@ -290,9 +295,22 @@ function uiConfirm(title, detail, icon = '⚠️') {
 }
 
 // ---------------- Composer ----------------
-function setMode(m) { S.mode = m; $$('#modeSeg button').forEach((b) => b.classList.toggle('on', b.dataset.mode === m)); $('#revWrap').style.display = m !== 'chat' && ($('#engineSel').value || 'kitsu') === 'kitsu' ? '' : 'none'; $('#engWrap').style.display = m !== 'chat' ? '' : 'none'; $('#webChk') && ($('#webWrap').style.display = m !== 'agent' ? '' : 'none'); $('#input').placeholder = m === 'auto' ? 'Pide lo que quieras: Kitsu decide qué hacer y elige el mejor modelo… (arrastra archivos aquí o pega imágenes con Ctrl+V)' : m === 'agent' ? 'Pide una tarea sobre tu proyecto: «Encuentra por qué falla esta prueba, corrige el problema y enséñame cómo verificaste el arreglo»…' : 'Escribe, arrastra documentos o pega imágenes con Ctrl+V… (Kitsu Chat, 100 % local)'; updatePill(); }
+function setMode(m) { S.mode = m; $$('#modeSeg button').forEach((b) => b.classList.toggle('on', b.dataset.mode === m)); $('#revWrap').style.display = m !== 'chat' && ($('#engineSel').value || 'kitsu') === 'kitsu' ? '' : 'none'; $('#engWrap').style.display = m !== 'chat' ? '' : 'none'; $('#webChk') && ($('#webWrap').style.display = m !== 'agent' ? '' : 'none'); $('#input').placeholder = m === 'auto' ? 'Pregunta o pide lo que quieras…' : m === 'agent' ? 'Describe la tarea para tu proyecto…' : 'Escribe, adjunta documentos o pega imágenes…'; updatePill(); updOptSum(); }
 $$('#modeSeg button').forEach((b) => b.addEventListener('click', () => setMode(b.dataset.mode)));
-(function addWebToggle() { const l = document.createElement('label'); l.className = 'toggle'; l.id = 'webWrap'; l.title = 'Buscar en internet y usar las páginas como fuentes (la IA sigue siendo local)'; l.innerHTML = '<input type="checkbox" id="webChk"><span>🌐 Web</span>'; $('#thinkChk').parentElement.after(l); l.style.display = 'none'; })();
+(function addWebToggle() { const l = document.createElement('label'); l.className = 'toggle opt'; l.id = 'webWrap'; l.title = 'Buscar en internet y usar las páginas como fuentes (la IA sigue siendo local)'; l.innerHTML = '<input type="checkbox" id="webChk"><span>🌐 Buscar en internet</span>'; $('#thinkChk').parentElement.after(l); l.style.display = 'none'; })();
+// ---- Opciones del compositor: un solo botón con resumen ----
+function updOptSum() {
+  const parts = [];
+  const mv = $('#modelSel') && $('#modelSel').value; parts.push(!mv || mv === 'auto' ? 'Automático' : mv.replace(/:latest$/, '').replace(/-instruct$/, ''));
+  if (S.mode !== 'chat' && $('#engineSel') && $('#engineSel').value && $('#engineSel').value !== 'kitsu') parts.push($('#engineSel').selectedOptions[0].textContent.replace(/\s*\(.*\)$/, ''));
+  if ($('#thinkChk') && $('#thinkChk').checked) parts.push('💭');
+  if ($('#webChk') && $('#webChk').checked && S.mode !== 'agent') parts.push('🌐');
+  $('#optSum').textContent = parts.join(' · ');
+}
+$('#optBtn').addEventListener('click', (e) => { e.stopPropagation(); $('#optPop').hidden = !$('#optPop').hidden; });
+document.addEventListener('click', (e) => { if (!e.target.closest('.optwrap')) $('#optPop').hidden = true; });
+['modelSel', 'engineSel', 'thinkChk', 'webChk', 'reviewSel'].forEach((id) => { const el = document.getElementById(id); if (el) el.addEventListener('change', updOptSum); });
+setTimeout(updOptSum, 800);
 function renderAttach() { $('#attachRow').innerHTML = S.attachments.map((f, i) => { const t = THUMBS.get(f); return `<span class="att ${t ? 'img' : ''}" title="${esc(f)}">${t ? `<img src="${esc(t)}" alt="">` : '📎'} <span class="an">${esc(f.split(/[\\/]/).pop())}</span><button data-i="${i}" title="Quitar">✕</button></span>`; }).join(''); }
 $('#attachRow').addEventListener('click', (e) => { const b = e.target.closest('button[data-i]'); if (b) { S.attachments.splice(+b.dataset.i, 1); renderAttach(); } });
 $('#attachBtn').addEventListener('click', async () => { const fs = await call('pickFiles'); fs.forEach((f) => addAttachment(f)); });

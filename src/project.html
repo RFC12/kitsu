@@ -51,22 +51,28 @@
         <div class="composer" id="composer">
           <div class="attach-row" id="attachRow"></div>
           <div class="box">
-            <textarea id="input" rows="3" placeholder="Pide lo que quieras… (arrastra archivos aquí o pega imágenes con Ctrl+V)"></textarea>
+            <textarea id="input" rows="3" placeholder="Pregunta o pide lo que quieras…"></textarea>
             <div class="box-bar">
-              <div class="seg" id="modeSeg">
+              <button class="icon-btn" id="attachBtn" title="Adjuntar archivos (o arrástralos / pega con Ctrl+V)">📎</button>
+              <div class="seg compact" id="modeSeg">
                 <button data-mode="auto" class="on" title="Kitsu decide qué hacer y qué modelo usar">✨ Auto</button>
                 <button data-mode="agent" title="El agente lee, edita y ejecuta en tu carpeta">🤖 Agente</button>
                 <button data-mode="chat" title="Escribir, analizar documentos e imágenes, aprender">💬 Chat</button>
               </div>
-              <button class="ghost" id="attachBtn" title="Adjuntar archivos (o arrástralos aquí)">📎 Adjuntar</button>
-              <label class="mini" id="engWrap" title="Qué agente hace las tareas de programación"><span>Motor</span><select id="engineSel"><option value="kitsu">🦊 Kitsu</option></select></label>
-              <label class="mini"><span>Modelo</span><select id="modelSel"></select></label>
-              <label class="mini" id="revWrap"><span>Revisor</span><select id="reviewSel"></select></label>
-              <label class="toggle" title="Razonar más: más lento, a veces mejor"><input type="checkbox" id="thinkChk"><span>Razonar</span></label>
+              <div class="optwrap">
+                <button class="optbtn" id="optBtn" title="Modelo, motor, revisor, razonar e internet"><span>⚙</span><span id="optSum">Opciones</span><span class="car">▾</span></button>
+                <div class="optpop" id="optPop" hidden>
+                  <div class="oprow" id="engWrap" title="Qué agente hace las tareas de programación"><span class="ol">Motor</span><select id="engineSel"><option value="kitsu">🦊 Kitsu</option></select></div>
+                  <div class="oprow"><span class="ol">Modelo</span><select id="modelSel"></select></div>
+                  <div class="oprow" id="revWrap"><span class="ol">Revisor</span><select id="reviewSel"></select></div>
+                  <div class="opsep"></div>
+                  <label class="toggle opt" title="Razonar más: más lento, a veces mejor"><input type="checkbox" id="thinkChk"><span>💭 Razonar antes de responder</span></label>
+                  <div class="opfoot"><span class="hint" id="ctxHint"></span></div>
+                </div>
+              </div>
               <div class="grow"></div>
-              <span class="hint" id="ctxHint"></span>
-              <button class="stop" id="stopBtn" hidden>■ Detener</button>
-              <button class="send" id="sendBtn">Enviar ⏎</button>
+              <button class="stop" id="stopBtn" hidden title="Detener">■ Detener</button>
+              <button class="send round" id="sendBtn" title="Enviar (Enter)">➤</button>
             </div>
           </div>
         </div>

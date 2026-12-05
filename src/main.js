@@ -1467,6 +1467,29 @@ async function runSmoke() {
     openProject();
     pjWin.setPosition(-3000, -3000);
     await new Promise((r) => setTimeout(r, 9000));
+    if (process.env.KITSU_SMOKE === 'tlui') {
+      const pdf = path.join(require('os').homedir(), 'Downloads', 'kitsu-libro-prueba.pdf');
+      const def = await project.call('ensureDefault');
+      await pjWin.webContents.executeJavaScript(`selectProject(${JSON.stringify(def.id)})`); await new Promise((r) => setTimeout(r, 1500));
+      await pjWin.webContents.executeJavaScript("document.querySelector('#optBtn').click()"); await new Promise((r) => setTimeout(r, 600));
+      fs.writeFileSync(path.join(out, 'compositor-opciones.png'), (await pjWin.webContents.capturePage()).toPNG());
+      await pjWin.webContents.executeJavaScript("document.querySelector('#optPop').hidden = true; document.querySelector('#input').value = 'traduce este pdf'; S.attachments = [" + JSON.stringify(pdf) + "]; renderAttach(); sendMsg();");
+      const t0 = Date.now(); const samples = [];
+      for (let i = 0; i < 18; i++) { await new Promise((r) => setTimeout(r, 10000)); samples.push(await pjWin.webContents.executeJavaScript("(() => { const p = document.querySelector('#tlPct'); return p ? p.innerText + ' | ' + document.querySelector('#tlLbl').innerText + ' | ' + document.querySelector('#tlEta').innerText : '' })()")); }
+      res.samples = samples; res.secs = Math.round((Date.now() - t0) / 1000);
+      fs.writeFileSync(path.join(out, 'traduciendo.png'), (await pjWin.webContents.capturePage()).toPNG());
+      project.call('stop'); await new Promise((r) => setTimeout(r, 4000));
+      res.ok = true; fs.writeFileSync(path.join(out, 'resultado.json'), JSON.stringify(res, null, 2)); app.exit(0); return;
+    }
+    if (process.env.KITSU_SMOKE === 'recycle') {
+      openStorage('papelera'); stWin.setPosition(-3000, -3000);
+      await new Promise((r) => setTimeout(r, 14000));
+      const rb = await storage.recycleList(); res.recycle = { items: rb.items.length, total: (rb.total / 1024 ** 3).toFixed(2) + ' GB', byDrive: Object.fromEntries(Object.entries(rb.byDrive).map(([k, v]) => [k, (v / 1024 ** 3).toFixed(2) + ' GB'])), first: rb.items.slice(0, 3).map((x) => ({ from: x.from, when: x.when, size: x.size })) };
+      fs.writeFileSync(path.join(out, 'papelera.png'), (await stWin.webContents.capturePage()).toPNG());
+      await stWin.webContents.executeJavaScript("tab('resumen')"); await new Promise((r) => setTimeout(r, 3000));
+      fs.writeFileSync(path.join(out, 'papelera-discos.png'), (await stWin.webContents.capturePage()).toPNG());
+      res.ok = true; fs.writeFileSync(path.join(out, 'resultado.json'), JSON.stringify(res, null, 2)); app.exit(0); return;
+    }
     if (process.env.KITSU_SMOKE === 'ghlogin') {
       await pjWin.webContents.executeJavaScript("switchTab('github')"); await new Promise((r) => setTimeout(r, 5000));
       await pjWin.webContents.executeJavaScript("(() => { const b = document.querySelector('#ghLoginBtn'); if (b) b.click(); return !!b; })()");
@@ -1611,6 +1634,10 @@ ipcMain.handle('st:clean', async (_e, { ids }) => storage.junkClean(Array.isArra
 ipcMain.handle('st:remove', async (_e, { files }) => storage.remove(Array.isArray(files) ? files : []));
 ipcMain.handle('st:reveal', (_e, { file }) => { if (file && fs.existsSync(file)) shell.showItemInFolder(file); return true; });
 ipcMain.handle('st:procs', () => storage.processes());
+ipcMain.handle('st:recycle', () => storage.recycleList());
+ipcMain.handle('st:recycleEmpty', (_e, o) => storage.recycleEmpty(o && o.drive));
+ipcMain.handle('st:recycleRestore', (_e, o) => storage.recycleRestore((o && o.items) || []));
+ipcMain.handle('st:recycleDelete', (_e, o) => storage.recycleDelete((o && o.items) || []));
 ipcMain.handle('st:kill', (_e, { pid }) => storage.killProc(+pid));
 ipcMain.handle('st:mem', async () => {
   const os_ = require('os'); let g = null, model = '';

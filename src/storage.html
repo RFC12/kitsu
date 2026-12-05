@@ -19,6 +19,7 @@
       <button data-tab="pesados">🐘 <span>Archivos pesados</span></button>
       <button data-tab="basura">🧹 <span>Basura</span></button>
       <button data-tab="duplicados">👯 <span>Duplicados</span></button>
+      <button data-tab="papelera">🗑 <span>Papelera</span><em class="badge" id="rbBadge" hidden></em></button>
       <button data-tab="procesos">⚙️ <span>Procesos</span></button>
       <button data-tab="memoria">🧠 <span>VRAM y RAM</span></button>
       <button data-tab="auto">🤖 <span>Automático</span></button>
@@ -45,6 +46,11 @@
         <div class="card"><div class="ch"><h3>Archivos duplicados (idénticos byte a byte)</h3><div class="grow"></div><label class="tg"><input type="checkbox" id="dupSys"> incluir archivos de programas y juegos</label><button class="ghost" id="dupFind">🔎 Buscar duplicados</button><button class="primary" id="dupDel" disabled>🗑 Borrar seleccionados</button></div>
         <p class="muted">Se compara el contenido real (huella SHA-1), no solo el nombre. En cada grupo se propone <b>conservar el más antiguo</b>; marca o desmarca lo que quieras. Por defecto va a la Papelera.</p>
         <div id="dupBox" class="empty">Primero analiza una unidad o carpeta en «Resumen».</div></div>
+      </section>
+      <section class="pane" id="p-papelera">
+        <div class="card"><div class="ch"><h3>Papelera de reciclaje</h3><div class="grow"></div><button class="ghost" id="rbReload">↻ Actualizar</button><button class="ghost" id="rbRestore" disabled>↩ Restaurar seleccionados</button><button class="ghost" id="rbDel" disabled>✖ Eliminar seleccionados</button><button class="danger" id="rbEmpty" disabled>🗑 Vaciar papelera</button></div>
+        <p class="muted">Lo que envías a la Papelera sigue ocupando espacio en el disco hasta que la vacías. Puedes restaurar cada archivo a su carpeta original o eliminarlo para siempre.</p>
+        <div id="rbBox" class="empty">Cargando…</div></div>
       </section>
       <section class="pane" id="p-procesos">
         <div class="card"><div class="ch"><h3>Programas que más memoria usan</h3><div class="grow"></div><button class="ghost" id="procReload">↻ Actualizar</button></div>

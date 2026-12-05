@@ -198,6 +198,57 @@ async function processes() {
   const SYSP = /^(System|Registry|smss|csrss|wininit|winlogon|services|lsass|svchost|dwm|explorer|fontdrvhost|Memory Compression|MsMpEng|SecurityHealthService|audiodg|sihost|ctfmon|RuntimeBroker|StartMenuExperienceHost|ShellExperienceHost|SearchHost|TextInputHost|electron|Kitsu)$/i;
   return out.split(/\r?\n/).filter(Boolean).map((l) => { const [pid, name, mem, cpu, title] = l.split('|'); return { pid: +pid, name, mem: +mem, cpu: +cpu || 0, title, system: SYSP.test(name) }; });
 }
+// ---------- Papelera de reciclaje ----------
+// Lista lo que hay en la Papelera (todas las unidades) con su ubicación original y fecha de borrado.
+async function recycleList() {
+  // PowerShell escribe el resultado en un archivo UTF-8 (por la consola llegaba con caracteres intercalados)
+  const tmp = path.join(os.tmpdir(), 'kitsu-papelera-' + Date.now() + '.txt');
+  await ps(`$sh = New-Object -ComObject Shell.Application; $rb = $sh.Namespace(0xA); $L = New-Object System.Collections.Generic.List[string]
+foreach ($i in $rb.Items()) { try { $sz = [int64]$i.ExtendedProperty('Size') } catch { $sz = 0 }; if ($i.IsFolder) { try { $sz = (Get-ChildItem -LiteralPath $i.Path -Recurse -Force -File -ErrorAction SilentlyContinue | Measure-Object Length -Sum).Sum } catch {} }
+  $L.Add(('{0}|{1}|{2}|{3}|{4}' -f ($i.Name -replace '[|]',' '), ($rb.GetDetailsOf($i, 1) -replace '[|]',' '), $rb.GetDetailsOf($i, 2), [int64]$sz, $i.Path)) }
+[IO.File]::WriteAllLines('${tmp.replace(/'/g, "''")}', $L, (New-Object System.Text.UTF8Encoding $false))`, 120000);
+  let out = ''; try { out = fs.readFileSync(tmp, 'utf8'); fs.unlinkSync(tmp); } catch (e) {}
+  const clean = (t) => String(t || '').replace(/[\u0000\u200e\u200f\u202a-\u202e]/g, '').trim();   // Windows mete caracteres invisibles
+  const items = out.split(/\r?\n/).filter((l) => l.includes('|')).map((l) => { const [name, from, when, size, ...p] = l.split('|'); return { name: clean(name), from: clean(from), when: clean(when), size: +size || 0, path: clean(p.join('|')) }; }).filter((x) => x.path);
+  items.sort((a, b) => b.size - a.size);
+  const byDrive = {};
+  for (const it of items) { const d = (it.path.match(/^[A-Za-z]:/) || ['?'])[0].toUpperCase(); byDrive[d] = (byDrive[d] || 0) + it.size; }
+  return { items, total: items.reduce((a, x) => a + x.size, 0), byDrive };
+}
+const inRecycle = (p) => /^[A-Za-z]:\\\$Recycle\.Bin\\/i.test(String(p || ''));
+/** Vacía la Papelera (todas las unidades o una) — definitivo. */
+async function recycleEmpty(drive) {
+  const before = (await recycleList()).total;
+  await ps(drive ? `Clear-RecycleBin -DriveLetter '${String(drive).replace(/[^A-Za-z]/g, '').slice(0, 1)}' -Force -ErrorAction SilentlyContinue` : 'Clear-RecycleBin -Force -ErrorAction SilentlyContinue', 300000);
+  const after = (await recycleList()).total;
+  return { freed: Math.max(0, before - after) };
+}
+/** Restaura elementos a su carpeta original (si ya existe uno igual, añade « (restaurado)»). */
+async function recycleRestore(items) {
+  const ok = [], bad = [];
+  for (const it of items || []) {
+    if (!inRecycle(it.path) || !it.from) { bad.push(it.name); continue; }
+    try {
+      fs.mkdirSync(it.from, { recursive: true });
+      let dst = path.join(it.from, it.name);
+      if (fs.existsSync(dst)) { const e = path.extname(it.name); dst = path.join(it.from, path.basename(it.name, e) + ' (restaurado)' + e); }
+      fs.renameSync(it.path, dst);
+      const meta = it.path.replace(/\\\$R([^\\]+)$/, '\\$I$1'); try { fs.unlinkSync(meta); } catch (e) {}
+      ok.push(dst);
+    } catch (e) { bad.push(it.name); }
+  }
+  return { ok, bad };
+}
+/** Elimina definitivamente elementos sueltos de la Papelera. */
+async function recycleDelete(items) {
+  let freed = 0; const bad = [];
+  for (const it of items || []) {
+    if (!inRecycle(it.path)) { bad.push(it.name); continue; }
+    try { fs.rmSync(it.path, { recursive: true, force: true }); freed += it.size || 0; const meta = it.path.replace(/\\\$R([^\\]+)$/, '\\$I$1'); try { fs.unlinkSync(meta); } catch (e) {} } catch (e) { bad.push(it.name); }
+  }
+  return { freed, bad };
+}
+
 const killProc = (pid) => new Promise((res) => execFile('taskkill', ['/PID', String(pid), '/T', '/F'], { windowsHide: true }, (e) => res(!e)));
 
-module.exports = { JUNK, junkScan, junkClean, scan, cancel, duplicates, remove, drives, processes, killProc, GB };
+module.exports = { JUNK, junkScan, junkClean, scan, cancel, duplicates, remove, drives, processes, killProc, recycleList, recycleEmpty, recycleRestore, recycleDelete, inRecycle, GB };

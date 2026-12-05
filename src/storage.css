@@ -25,6 +25,9 @@ button, input, select { font: inherit; color: inherit; }
 .side button { display: flex; gap: 10px; align-items: center; text-align: left; border: 1px solid transparent; background: none; padding: 9px 11px; border-radius: 10px; cursor: pointer; color: var(--muted); }
 .side button:hover { background: var(--panel); color: var(--text); }
 .side button.on { background: var(--glow); border-color: var(--fox); color: var(--text); font-weight: 600; }
+.side .badge { margin-left: auto; font-style: normal; font-size: 10.5px; padding: 1px 7px; border-radius: 99px; background: var(--glow); color: var(--fox2); border: 1px solid var(--fox); }
+.drive .rbline { display: flex; gap: 6px; align-items: center; font-size: 11.5px; color: var(--muted); border-top: 1px dashed var(--line); padding-top: 7px; } .drive .rbline span { flex: 1; } .drive .rbline button { border: 0; background: none; color: var(--fox2); cursor: pointer; font-size: 11.5px; padding: 2px 4px; border-radius: 6px; } .drive .rbline button:hover { background: var(--panel2); }
+.rbtot { display: flex; gap: 14px; flex-wrap: wrap; align-items: baseline; padding: 4px 6px 12px; } .rbtot b { font-size: 26px; color: var(--fox2); } .rbtot .chipd { font-size: 12px; color: var(--muted); border: 1px solid var(--line2); border-radius: 99px; padding: 2px 9px; }
 .side .hint { font-size: 11.5px; color: var(--dim); padding: 8px 6px; line-height: 1.4; }
 .main { flex: 1; overflow: auto; padding: 18px 22px 30px; }
 .pane { display: none; animation: rise .2s ease; } .pane.on { display: block; }

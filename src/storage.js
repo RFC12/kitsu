@@ -6,6 +6,7 @@ const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&':
 const fmt = (b) => (b >= 1024 ** 4 ? (b / 1024 ** 4).toFixed(2) + ' TB' : b >= 1024 ** 3 ? (b / 1024 ** 3).toFixed(1) + ' GB' : b >= 1024 ** 2 ? (b / 1024 ** 2).toFixed(0) + ' MB' : b >= 1024 ? Math.round(b / 1024) + ' KB' : b + ' B');
 const base = (f) => String(f).split(/[\\/]/).pop();
 const S = { drives: [], sel: '', scan: null, at: '', dups: [], junk: [] };
+let RB = null;   // contenido de la Papelera
 
 try { const t = JSON.parse(localStorage.getItem('kitsu:theme')) || {}; document.documentElement.dataset.theme = t.theme === 'auto' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : (t.theme || 'dark'); document.documentElement.dataset.accent = t.accent || 'fox'; if (t.custom) { document.documentElement.style.setProperty('--fox', t.custom); } } catch (e) {}
 
@@ -15,7 +16,7 @@ function ask(title, detail, yes = 'Sí') { return new Promise((res) => { $('#mT'
 const inv = (ch, d) => K.invoke('st:' + ch, d);
 
 // ---------- Navegación ----------
-function tab(t) { document.querySelectorAll('#nav [data-tab]').forEach((b) => b.classList.toggle('on', b.dataset.tab === t)); document.querySelectorAll('.pane').forEach((p) => p.classList.toggle('on', p.id === 'p-' + t)); if (t === 'basura' && !S.junk.length) loadJunk(); if (t === 'procesos') loadProcs(); if (t === 'memoria') loadMem(); if (t === 'auto') loadAuto(); if (t === 'pesados') renderBig(); }
+function tab(t) { document.querySelectorAll('#nav [data-tab]').forEach((b) => b.classList.toggle('on', b.dataset.tab === t)); document.querySelectorAll('.pane').forEach((p) => p.classList.toggle('on', p.id === 'p-' + t)); if (t === 'basura' && !S.junk.length) loadJunk(); if (t === 'procesos') loadProcs(); if (t === 'papelera') loadRecycle(); if (t === 'memoria') loadMem(); if (t === 'auto') loadAuto(); if (t === 'pesados') renderBig(); }
 $('#nav').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) tab(b.dataset.tab); });
 document.querySelectorAll('.wb').forEach((b) => b.addEventListener('click', () => K.send('st:win', b.dataset.w)));
 K.on('st:tab', (t) => tab(t));
@@ -28,7 +29,8 @@ async function loadDrives() {
     <div class="dh"><span class="dl">${esc(d.letter.replace(':', ''))}</span><div><b>${esc(d.label || 'Disco local')}</b><small>${fmt(d.size)} en total</small></div></div>
     <div class="bar ${pct >= 95 ? 'bad' : pct >= 85 ? 'warn' : ''}"><i style="width:${pct}%"></i></div>
     <div class="nums"><span><b>${fmt(d.free)}</b> libres</span><span>${pct} % usado</span></div>
-    <div class="row"><button class="primary sm" data-scan="${esc(d.letter)}\\">🔎 Analizar</button><button class="ghost sm" data-scanfolder="1">📁 Una carpeta…</button></div></div>`; }).join('');
+    <div class="row"><button class="primary sm" data-scan="${esc(d.letter)}\\">🔎 Analizar</button><button class="ghost sm" data-scanfolder="1">📁 Una carpeta…</button></div>
+    ${RB && RB.byDrive[d.letter.toUpperCase()] ? `<div class="rbline"><span>🗑 Papelera: <b>${fmt(RB.byDrive[d.letter.toUpperCase()])}</b> sin liberar</span><button data-rbempty="${esc(d.letter)}">Vaciar</button><button data-gotab="papelera">Ver</button></div>` : ''}</div>`; }).join('');
 }
 document.addEventListener('click', async (e) => {
   const sc = e.target.closest('[data-scan]'); if (sc) { S.sel = sc.dataset.scan.slice(0, 2); loadDrives(); return runScan(sc.dataset.scan); }
@@ -86,7 +88,7 @@ document.addEventListener('click', async (e) => {
     const f = d.dataset.del;
     if (!(await ask('¿Enviar a la Papelera?', f + '\n\nPodrás recuperarlo desde la Papelera. El espacio se libera al vaciarla.', 'A la Papelera'))) return;
     const res = await inv('remove', { files: [f] });
-    if (res.ok.length) { toast('🗑 Enviado a la Papelera: ' + base(f)); S.scan.big = S.scan.big.filter((b) => b.f !== f); renderTree(); renderBig(); } else toast('No pude borrarlo (¿está abierto?)');
+    if (res.ok.length) { toast('🗑 Enviado a la Papelera: ' + base(f) + ' · vacíala para liberar el espacio'); refreshRecycleBadge(); S.scan.big = S.scan.big.filter((b) => b.f !== f); renderTree(); renderBig(); } else toast('No pude borrarlo (¿está abierto?)');
   }
 });
 
@@ -143,7 +145,7 @@ $('#dupDel').addEventListener('click', async () => {
   const r = await inv('remove', { files });
   const gone = new Set(r.ok.map((x) => x.f.toLowerCase()));
   S.dups = S.dups.map((g) => ({ ...g, files: g.files.filter((x) => !gone.has(x.f.toLowerCase())) })).filter((g) => g.files.length > 1).map((g) => ({ ...g, waste: g.size * (g.files.length - 1) }));
-  toast(`🗑 ${r.ok.length} copias a la Papelera (${fmt(r.ok.reduce((a, x) => a + x.s, 0))})${r.bad.length ? ` · ${r.bad.length} no se pudieron` : ''}`);
+  toast(`🗑 ${r.ok.length} copias a la Papelera (${fmt(r.ok.reduce((a, x) => a + x.s, 0))}) · vacíala en «Papelera» para liberar el espacio${r.bad.length ? ` · ${r.bad.length} no se pudieron` : ''}`); refreshRecycleBadge();
   renderDups();
 });
 
@@ -180,4 +182,46 @@ async function loadAuto() {
 }
 ['autoOn', 'autoWarn', 'autoOllama'].forEach((id) => $('#' + id).addEventListener('change', () => { inv('setAuto', { weekly: $('#autoOn').checked, warn: $('#autoWarn').checked, closeOllama: $('#autoOllama').checked }).then(() => toast('Guardado')); }));
 
-loadDrives().then(() => { if (location.hash === '#basura') tab('basura'); });
+// ---------- Papelera ----------
+async function refreshRecycleBadge() { try { RB = await inv('recycle'); const b = $('#rbBadge'); b.hidden = !RB.total; b.textContent = fmt(RB.total); loadDrives(); } catch (e) {} }
+async function loadRecycle() {
+  $('#rbBox').className = 'empty'; $('#rbBox').innerHTML = 'Leyendo la Papelera…<div class="prog"><i></i></div>';
+  RB = await inv('recycle');
+  const b = $('#rbBadge'); b.hidden = !RB.total; b.textContent = fmt(RB.total);
+  $('#rbEmpty').disabled = !RB.items.length;
+  if (!RB.items.length) { $('#rbBox').innerHTML = '🎉 La Papelera está vacía.'; updRb(); return; }
+  $('#rbBox').className = '';
+  $('#rbBox').innerHTML = `<div class="rbtot"><b>${fmt(RB.total)}</b><span class="muted">en ${RB.items.length} elementos</span>${Object.entries(RB.byDrive).map(([d, v]) => `<span class="chipd">${esc(d)} ${fmt(v)}</span>`).join('')}<div class="grow"></div><button class="ghost sm" id="rbAll">Marcar todo</button><button class="ghost sm" id="rbNone">Desmarcar</button></div><div class="list">${RB.items.slice(0, 500).map((it, i) => `<label class="li"><input type="checkbox" data-rb="${i}"><div class="lp"><b title="${esc(it.name)}">${esc(it.name)}</b><small>de ${esc(it.from || '?')} · borrado ${esc(it.when || '')}</small></div><span class="lsz">${fmt(it.size)}</span><span class="row"><button class="ghost sm" data-rbone="restore" data-i="${i}" title="Restaurar a su carpeta">↩</button><button class="ghost sm" data-rbone="del" data-i="${i}" title="Eliminar para siempre">✖</button></span></label>`).join('')}</div>`;
+  updRb();
+}
+const rbSel = () => [...document.querySelectorAll('[data-rb]:checked')].map((c) => RB.items[+c.dataset.rb]);
+function updRb() { const n = document.querySelectorAll('[data-rb]:checked').length; $('#rbRestore').disabled = !n; $('#rbDel').disabled = !n; $('#rbDel').textContent = n ? `✖ Eliminar ${n} (${fmt(rbSel().reduce((a, x) => a + x.size, 0))})` : '✖ Eliminar seleccionados'; $('#rbRestore').textContent = n ? `↩ Restaurar ${n}` : '↩ Restaurar seleccionados'; }
+document.addEventListener('change', (e) => { if (e.target.matches('[data-rb]')) updRb(); });
+async function rbRestore(items) { const r = await inv('recycleRestore', { items }); toast(`↩ Restaurados ${r.ok.length}${r.bad.length ? ` · ${r.bad.length} no se pudieron` : ''}`); loadRecycle(); loadDrives(); }
+async function rbDelete(items) {
+  const sz = items.reduce((a, x) => a + x.size, 0);
+  if (!(await ask(`¿Eliminar para siempre ${items.length} elemento(s)?`, `Se liberarán ${fmt(sz)}. No se puede deshacer.`, 'Eliminar'))) return;
+  const r = await inv('recycleDelete', { items }); toast(`✔ Liberados ${fmt(r.freed)}${r.bad.length ? ` · ${r.bad.length} no se pudieron` : ''}`); loadRecycle(); loadDrives();
+}
+async function rbEmpty(drive) {
+  const tot = drive ? (RB && RB.byDrive[drive.slice(0, 2).toUpperCase()]) || 0 : (RB && RB.total) || 0;
+  if (!(await ask(drive ? `¿Vaciar la Papelera de ${drive.slice(0, 2)}?` : '¿Vaciar toda la Papelera?', `Se borrará para siempre lo que hay en ella${tot ? ` y se liberarán unos ${fmt(tot)}` : ''}. No se puede deshacer.`, 'Vaciar'))) return;
+  $('#rbEmpty').disabled = true; $('#rbEmpty').textContent = 'Vaciando…';
+  const r = await inv('recycleEmpty', { drive: drive ? drive.slice(0, 1) : '' });
+  $('#rbEmpty').textContent = '🗑 Vaciar papelera';
+  toast(`🗑 Papelera vaciada · liberados ${fmt(r.freed)}`); refreshRecycleBadge(); if ($('#p-papelera').classList.contains('on')) loadRecycle();
+}
+document.addEventListener('click', (e) => {
+  if (e.target.id === 'rbAll') { document.querySelectorAll('[data-rb]').forEach((c) => { c.checked = true; }); updRb(); }
+  if (e.target.id === 'rbNone') { document.querySelectorAll('[data-rb]').forEach((c) => { c.checked = false; }); updRb(); }
+  const one = e.target.closest('[data-rbone]'); if (one) { e.preventDefault(); const it = RB.items[+one.dataset.i]; if (one.dataset.rbone === 'restore') rbRestore([it]); else rbDelete([it]); return; }
+  const em = e.target.closest('[data-rbempty]'); if (em) { rbEmpty(em.dataset.rbempty); return; }
+  const gt = e.target.closest('[data-gotab]'); if (gt) tab(gt.dataset.gotab);
+});
+$('#rbReload').addEventListener('click', loadRecycle);
+$('#rbRestore').addEventListener('click', () => rbRestore(rbSel()));
+$('#rbDel').addEventListener('click', () => rbDelete(rbSel()));
+$('#rbEmpty').addEventListener('click', () => rbEmpty(''));
+
+loadDrives().then(() => { if (location.hash === '#basura') tab('basura'); refreshRecycleBadge(); });
+
